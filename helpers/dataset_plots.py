@@ -24,7 +24,7 @@ def show_part(row):
     axes[0].add_patch(Rectangle((left, top), right - left, bottom - top, fill=False, edgecolor=GOLD, lw=2.5))
     axes[0].set_title("Kamerabild mit Ausschnitt", color=NAVY)
     axes[1].imshow(photo[top:bottom, left:right], cmap="gray", vmin=0, vmax=255)
-    label = row["label"] or "ohne Urteil"
+    label = row["label"] or "ohne Annotation"
     color = CLASS_COLORS[CLASS_NAMES.index(label)] if label in CLASS_NAMES else GREY
     axes[1].set_title(f"Teil {row['part']}: {label}", color=color)
     for ax in axes:
@@ -210,7 +210,7 @@ def plot_timeline(labels):
     ax.set_yticks(heights, [name for _, _, name, _ in rows])
     ax.tick_params(axis="y", length=0)
     ax.set(xlabel="Teilenummer", xlim=(labels["part"].min() - 6, labels["part"].max() + 6))
-    ax.set_title("Urteil (oben) und Menge (unten) je Teil", color=NAVY)
+    ax.set_title("Annotation (oben) und Menge (unten) je Teil", color=NAVY)
     ax.spines["left"].set_visible(False)
     plt.tight_layout()
     plt.show()
@@ -246,28 +246,3 @@ def disturb(image, name, strength=1.0):
     elif name == "Wenig Kontrast":
         image = 100 + (image - 100) * (1 - 0.6 * strength)
     return np.clip(image, 0, 255)
-
-
-def animate_disturbances(image):
-    """Animation: the disturbances are added one after the other."""
-    fig, ax = plt.subplots(figsize=(4.8, 5.2))
-    picture = ax.imshow(image, cmap="gray", vmin=0, vmax=255)
-    ax.axis("off")
-    title = ax.set_title("Prüfbild", color="black", fontsize=15)
-    fig.tight_layout()
-    per_step, start = 3, 2
-    last = start + per_step * len(DISTURBANCES) - 1
-
-    def update(k):
-        result = np.asarray(image, dtype=float)
-        if k < start:
-            title.set_text("Prüfbild")
-        else:
-            stage, part = divmod(min(k, last) - start, per_step)
-            for name in DISTURBANCES[:stage]:
-                result = disturb(result, name)
-            result = disturb(result, DISTURBANCES[stage], (part + 1) / per_step)
-            title.set_text(f"{stage + 1}. + {DISTURBANCES[stage]}")
-        picture.set_data(result)
-
-    show_gif(fig, update, frames=last + 4, interval=350, dpi=74, colors=56)

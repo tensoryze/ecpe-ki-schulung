@@ -1,7 +1,7 @@
 # KI für Produktionsprozesse: Notebooks zu Tag 1
 
 Notebook-Reihe zur ECPE-Schulung "KI für Produktionsprozesse von Komponenten elektrischer Antriebssysteme".
-Datensatz: 754 Prüfbilder von Schweißnähten mit dem Urteil OK oder NOK.
+Datensatz: 754 Prüfbilder von Schweißnähten mit der Annotation OK oder NOK.
 
 ## Notebooks
 
@@ -58,7 +58,7 @@ jupyter lab
 
 | Verfahren | Trefferquote Test |
 |---|---|
-| Urteil "immer NOK" | 67 % |
+| Vorhersage "immer NOK" | 67 % |
 | eine Schwelle auf ein Handmerkmal (Notebook 01) | 57 bis 77 % |
 | Entscheidungsbaum mit 8 Handmerkmalen (Notebook 01) | 83 % |
 | SVM mit 8 Handmerkmalen / mit HOG (Notebook 01) | 89 % / 98 % |
