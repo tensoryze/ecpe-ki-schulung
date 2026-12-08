@@ -62,8 +62,8 @@ jupyter lab
 | eine Schwelle auf ein Handmerkmal (Notebook 01) | 57 bis 77 % |
 | Entscheidungsbaum mit 8 Handmerkmalen (Notebook 01) | 83 % |
 | SVM mit 8 Handmerkmalen / mit HOG (Notebook 01) | 89 % / 98 % |
-| MLP (Notebook 02), TinyNet (Notebook 03) | 96 %, 94 bis 95 % |
-| **Prüfmodell ResNet-18 (Notebook 04)** | **95 bis 98 %**, Validierung 99 %, AUC 0,99 |
-| ResNet-18-Merkmale, Kreuzvalidierung über alle 754 Bilder (Notebook 05) | 98 %, AUC 0,99 |
+| MLP (Notebook 02), TinyNet (Notebook 03) | 96 %, 95 bis 96 % |
+| **Prüfmodell ResNet-18 (Notebook 04)** | **95 bis 98 %**, Validierung 98 %, AUC 0,99 |
+| ResNet-18-Merkmale, Kreuzvalidierung über alle 754 Bilder (Notebook 05) | 97 %, AUC 0,99 |
 
 Das Training auf der GPU ist nicht bitgenau wiederholbar, die Werte schwanken je Lauf um 1 bis 2 Prozentpunkte.
