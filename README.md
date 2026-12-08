@@ -21,7 +21,8 @@ Datensatz: 754 Prüfbilder von Schweißnähten mit dem Urteil OK oder NOK.
 1. In der Tabelle auf *Colab* klicken und mit einem Google-Konto anmelden.
 2. *Laufzeit > Alle ausführen*; den Hinweis auf die fremde Quelle mit *Trotzdem ausführen* bestätigen.
 
-Die Bilder (15 MB) lädt das Notebook selbst. Die Notebooks 04 bis 07 fordern eine GPU an; ohne GPU rechnen sie länger.
+Bilder und Hilfsfunktionen holt das Notebook selbst. Die Notebooks 00 bis 03 sind bereits ausgeführt, alle Ergebnisse sind ohne Start sichtbar.
+Die Notebooks 04 bis 07 fordern eine GPU an; ohne GPU rechnen sie länger.
 
 ## Weg B: eigener Rechner
 
@@ -33,6 +34,13 @@ cd ecpe-ki-schulung
 pip install -r requirements.txt
 jupyter lab
 ```
+
+## Ordner
+
+| Ordner | Inhalt |
+|---|---|
+| `helpers` | Hilfsfunktionen der Notebooks 00 bis 03: Daten laden, Grafiken, Animationen |
+| `images` | Abbildungen in den Textzellen |
 
 ## Daten
 
