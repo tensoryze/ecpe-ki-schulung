@@ -1,0 +1,16 @@
+jupyterlab
+ipywidgets
+numpy
+pandas
+matplotlib
+pillow
+scipy
+scikit-learn
+scikit-image
+opencv-python-headless
+plotly
+torch
+torchvision
+onnx
+onnxruntime
+onnxscript

@@ -1,0 +1,9 @@
+data/
+.ipynb_checkpoints/
+__pycache__/
+.venv/
+venv/
+*.pt
+*.onnx
+*.onnx.data
+.DS_Store
