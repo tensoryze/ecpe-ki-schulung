@@ -72,24 +72,36 @@ def change_light(images, factor):
     return np.clip(images.astype(np.float32) * factor, 0, 255).astype(np.uint8)
 
 
+def capture_variants(images):
+    """The same parts under five recording conditions: {name: images}."""
+    img = np.asarray(images, dtype=np.float32)
+    plane = (0,) * (img.ndim - 2)                        # leave the image axis untouched
+    noise = np.random.default_rng(0).normal(0, 8, img.shape)
+    variants = {"Referenz": img, "80 % Licht": 0.8 * img,
+                "unscharf": ndimage.gaussian_filter(img, plane + (0.7, 0.7)),
+                "verrauscht": img + noise,
+                "verschoben": ndimage.shift(img, plane + (0, 8), order=1, mode="nearest")}
+    return {name: np.clip(v, 0, 255).astype(np.uint8) for name, v in variants.items()}
+
+
 # ---------------------------------------------------------------- rule with one threshold
 
 Rule = namedtuple("Rule", "accuracy threshold nok_above")
 
 
 def best_rule(values, y):
-    """Try 99 thresholds in both directions and keep the one with most correct verdicts."""
+    """Try 99 thresholds in both directions and keep the one with most correct predictions."""
     candidates = np.quantile(values, np.linspace(0.01, 0.99, 99))
-    return max(Rule(np.mean(_verdict(values, t, side) == y), t, side) for t in candidates for side in (1, -1))
+    return max(Rule(np.mean(_prediction(values, t, side) == y), t, side) for t in candidates for side in (1, -1))
 
 
-def _verdict(values, threshold, nok_above):
+def _prediction(values, threshold, nok_above):
     return ((values > threshold) if nok_above == 1 else (values <= threshold)).astype(int)
 
 
 def apply_rule(values, rule):
-    """Verdict of a rule: 0 = OK, 1 = NOK."""
-    return _verdict(values, rule.threshold, rule.nok_above)
+    """Prediction of a rule: 0 = OK, 1 = NOK."""
+    return _prediction(values, rule.threshold, rule.nok_above)
 
 
 # ---------------------------------------------------------------- small drawing helpers
@@ -138,7 +150,7 @@ def feature_table(images, names):
     """Table with the eight features of a few images."""
     table = pd.DataFrame([[german(v, 2 if k in (SYM_LR, SYM_UD) else 1) for k, v in enumerate(hand_features(image))]
                           for image in images], index=names, columns=FEATURE_NAMES)
-    return table
+    return table.T
 
 
 def show_features(images, y):
@@ -157,8 +169,8 @@ def show_features(images, y):
 
 
 def plot_threshold(values, y, threshold, nok_above=False, name="Textur"):
-    """Histogram of one feature, the threshold and the number of correct verdicts."""
-    verdict = _verdict(values, threshold, 1 if nok_above else -1)
+    """Histogram of one feature, the threshold and the number of correct predictions."""
+    prediction = _prediction(values, threshold, 1 if nok_above else -1)
     fig, ax = plt.subplots(figsize=(10, 3.8))
     low, high = np.quantile(values, [0.002, 0.998])
     _class_hist(ax, values, y, np.linspace(low, high, 36))
@@ -167,27 +179,27 @@ def plot_threshold(values, y, threshold, nok_above=False, name="Textur"):
     top = ax.get_ylim()[1] * 1.22
     ax.set_ylim(0, top)
     left, right = ("OK", "NOK") if nok_above else ("NOK", "OK")
-    ax.text(threshold - 0.012 * (high - low), top * 0.91, f"Urteil {left}", ha="right", color=CLASS_COLORS[left == "NOK"], fontweight="bold")
-    ax.text(threshold + 0.012 * (high - low), top * 0.91, f"Urteil {right}", ha="left", color=CLASS_COLORS[right == "NOK"], fontweight="bold")
+    ax.text(threshold - 0.012 * (high - low), top * 0.91, f"Vorhersage {left}", ha="right", color=CLASS_COLORS[left == "NOK"], fontweight="bold")
+    ax.text(threshold + 0.012 * (high - low), top * 0.91, f"Vorhersage {right}", ha="left", color=CLASS_COLORS[right == "NOK"], fontweight="bold")
     ax.set_xlim(low, high)
     ax.set_xlabel(name)
     ax.set_ylabel("Anzahl Teile")
-    ax.legend(title="Label", loc="upper right")
-    right_count = int(np.sum(verdict == y))
+    ax.legend(title="Annotation", loc="upper right")
+    right_count = int(np.sum(prediction == y))
     ax.set_title(f"Schwelle {german(threshold, 1)}:  {right_count} von {len(y)} richtig ({percent(right_count / len(y))}),  "
-                 f"Schlupf {np.sum((verdict == 0) & (y == 1))},  Pseudoausschuss {np.sum((verdict == 1) & (y == 0))}", color=NAVY)
+                 f"Schlupf {np.sum((prediction == 0) & (y == 1))},  Pseudoausschuss {np.sum((prediction == 1) & (y == 0))}", color=NAVY)
     plt.tight_layout()
     plt.show()
 
 
 def animate_threshold(values, y, name="Textur"):
-    """The threshold moves through the histogram; right: share of correct verdicts."""
+    """The threshold moves through the histogram; right: share of correct predictions."""
     steps = np.linspace(*np.quantile(values, [0.01, 0.99]), 22)
-    acc = [100 * np.mean(_verdict(values, t, -1) == y) for t in steps]
+    acc = [100 * np.mean(_prediction(values, t, -1) == y) for t in steps]
     fig, (a, b) = plt.subplots(1, 2, figsize=(9.6, 3.6))
     _class_hist(a, values, y, np.linspace(*np.quantile(values, [0.002, 0.998]), 34))
     a.set(xlabel=name, ylabel="Anzahl Teile")
-    a.legend(title="Label")
+    a.legend(title="Annotation")
     line = a.axvline(steps[0], color=NAVY, lw=3)
     b.set(xlabel=f"Schwelle für {name}", ylabel="Trefferquote (%)", xlim=a.get_xlim(), ylim=(40, 92))
     b.grid(alpha=0.3)
@@ -226,7 +238,7 @@ def plot_all_rules(F, y, rules):
 
 
 def plot_rule_accuracy(accuracy, baseline):
-    """Share of correct test verdicts per rule."""
+    """Share of correct test predictions per rule."""
     order = np.argsort(accuracy)
     fig, ax = plt.subplots(figsize=(10, 4))
     values = [accuracy[k] * 100 for k in order]
@@ -234,41 +246,12 @@ def plot_rule_accuracy(accuracy, baseline):
                    color=[NAVY if v > baseline * 100 + 3 else GREY for v in values])
     ax.bar_label(bars, [f"{german(v, 0)} %" for v in values], label_type="center", color="white", fontweight="bold")
     ax.axvline(baseline * 100, color=GOLD_INK, lw=2, ls="--")
-    ax.text(baseline * 100 + 1.5, -0.05, f"Urteil immer NOK: {percent(baseline, 0)}", color=GOLD_INK, va="center", fontweight="bold")
+    ax.text(baseline * 100 + 1.5, -0.05, f"immer NOK: {percent(baseline, 0)}", color=GOLD_INK, va="center", fontweight="bold")
     ax.set_xlim(0, 100)
     ax.set_xlabel("Trefferquote Test (%)")
     ax.set_title("Trefferquote je Prüfregel", color=NAVY)
     plt.tight_layout()
     plt.show()
-
-
-def animate_light_rule(images, y, rule, example=60):
-    """Same test parts under changing light; the threshold stays where it was."""
-    lights = np.r_[np.arange(100, 59, -5), np.arange(60, 151, 10), np.arange(140, 99, -10)] / 100
-    texture = [np.array([hand_features(image)[TEXTURE] for image in change_light(images, s)]) for s in lights]
-    fig, (a, b) = plt.subplots(1, 2, figsize=(9.6, 3.6), gridspec_kw={"width_ratios": [1, 2]})
-    picture = a.imshow(images[example], cmap="gray", vmin=0, vmax=255)
-    a.axis("off")
-    title_a = a.set_title("", color=NAVY)
-    bins = np.linspace(4, 25, 40)
-
-    def update(k):
-        picture.set_data(change_light(images[example], lights[k]))
-        title_a.set_text(f"Licht {german(100 * lights[k])} %")
-        verdict = apply_rule(texture[k], rule)
-        b.clear()
-        _class_hist(b, texture[k], y, bins)
-        b.axvline(rule.threshold, color=NAVY, lw=3)
-        b.set(xlim=(4, 25), xticks=range(5, 26, 5), ylim=(0, 24), xlabel="Textur", ylabel="Anzahl Teile")
-        b.text(rule.threshold - 0.3, 22, "Urteil NOK", ha="right", color=RED, fontweight="bold")
-        b.text(rule.threshold + 0.3, 22, "Urteil OK", color=GREEN, fontweight="bold")
-        b.legend(title="Label", loc="center right")
-        b.set_title(f"Schlupf {np.sum((verdict == 0) & (y == 1))} von {np.sum(y == 1)},  "
-                    f"Pseudoausschuss {np.sum((verdict == 1) & (y == 0))} von {np.sum(y == 0)}", color=NAVY)
-
-    update(0)
-    plt.tight_layout()
-    show_gif(fig, update, frames=len(lights), interval=450, dpi=90)
 
 
 def show_hog(images, y):
@@ -331,7 +314,7 @@ def plot_confusion(matrices):
             ax.add_patch(plt.Rectangle((j - 0.48, i - 0.48), 0.96, 0.96, color=fills[i][j]))
             ax.text(j, i - 0.12, v, ha="center", va="center", fontsize=24, fontweight="bold", color=inks[i][j])
             ax.text(j, i + 0.25, notes[i][j], ha="center", va="center", fontsize=11, color="#333333")
-        ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5), xlabel="Urteil des Modells", ylabel="Label", aspect="equal")
+        ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5), xlabel="Vorhersage des Modells", ylabel="Annotation", aspect="equal")
         ax.set_xticks(range(2), CLASS_NAMES)
         ax.set_yticks(range(2), CLASS_NAMES)
         ax.spines[:].set_visible(False)
@@ -344,7 +327,7 @@ def plot_confusion(matrices):
 # ---------------------------------------------------------------- section 6: decision tree
 
 def plot_depth(depths, scores_train, scores_val):
-    """Share of correct verdicts over the depth of the tree."""
+    """Share of correct predictions over the depth of the tree."""
     train, val = np.array(scores_train) * 100, np.array(scores_val) * 100
     best = int(np.argmax(val))
     fig, ax = plt.subplots(figsize=(10, 4.2))
@@ -379,7 +362,7 @@ def _counts(t, node):
 
 
 def show_tree(tree):
-    """Draw a trained decision tree with its questions, thresholds and verdicts."""
+    """Draw a trained decision tree with its questions, thresholds and predictions."""
     t, depth = tree.tree_, tree.get_depth()
     leaves = [n for n in _walk(t) if t.feature[n] < 0]
     place = {n: (k + 0.5, 0) for k, n in enumerate(leaves)}
@@ -400,7 +383,7 @@ def show_tree(tree):
         ok, nok = _counts(t, n)
         if t.feature[n] < 0:
             color, fill = (GREEN, "#E3F1E9") if ok > nok else (RED, "#F6DAD6")
-            ax.text(x, -level, f"Urteil {'OK' if ok > nok else 'NOK'}", ha="center", va="bottom", color=color, fontsize=size + 1, fontweight="bold", zorder=4)
+            ax.text(x, -level, f"Vorhersage {'OK' if ok > nok else 'NOK'}", ha="center", va="bottom", color=color, fontsize=size + 1, fontweight="bold", zorder=4)
             ax.text(x, -level - 0.06, f"{ok} OK, {nok} NOK", ha="center", va="top", color="#333333", fontsize=size - 1, zorder=4)
             ax.add_patch(FancyBboxPatch((x - 0.36, -level - 0.28), 0.72, 0.56, boxstyle="round,pad=0.04", fc=fill, ec=color, lw=1.8, zorder=3, mutation_aspect=0.9))
             continue
@@ -439,12 +422,12 @@ def print_rules(tree):
 
     follow(0, [])
     for k, (conditions, (ok, nok)) in enumerate(rules, 1):
-        verdict = "OK" if ok > nok else "NOK"
-        print(f"Regel {k}: Wenn {' und '.join(conditions)}, dann {verdict}.")
+        prediction = "OK" if ok > nok else "NOK"
+        print(f"Regel {k}: Wenn {' und '.join(conditions)}, dann {prediction}.")
         print(f"         Trainingsteile: {ok} OK, {nok} NOK\n")
 
 
-def explain_verdict(tree, features):
+def explain_prediction(tree, features):
     """Questions and answers for one part."""
     t, n = tree.tree_, 0
     while t.feature[n] >= 0:
@@ -453,40 +436,52 @@ def explain_verdict(tree, features):
         print(f"{FEATURE_NAMES[k]} über {_limit(k, t.threshold[n])}?  Wert {_limit(k, features[k])}: {'ja' if yes else 'nein'}")
         n = t.children_right[n] if yes else t.children_left[n]
     ok, nok = _counts(t, n)
-    print("Urteil:", "OK" if ok > nok else "NOK")
+    print("Vorhersage:", "OK" if ok > nok else "NOK")
 
 
 # ---------------------------------------------------------------- section 8: comparison of all models
 
-def _errors(verdict, y):
+def _errors(prediction, y):
     """Number of escapes (NOK released) and false rejects (OK rejected)."""
-    verdict = np.asarray(verdict)
-    return int(np.sum((verdict == 0) & (y == 1))), int(np.sum((verdict == 1) & (y == 0)))
+    prediction = np.asarray(prediction)
+    return int(np.sum((prediction == 0) & (y == 1))), int(np.sum((prediction == 1) & (y == 0)))
 
 
-def compare_models(verdicts, y):
-    """Table with the key figures of several models: {name: verdicts}."""
+def _f1(prediction, y):
+    """F1 score for NOK: harmonic mean of recall and precision."""
+    escapes, rejects = _errors(prediction, y)
+    found = int(np.sum(y == 1)) - escapes
+    return 2 * found / (2 * found + escapes + rejects)
+
+
+def compare_models(predictions, y):
+    """Table with the key figures of several models: {name: predictions}."""
     rows = []
-    for verdict in verdicts.values():
-        escapes, rejects = _errors(verdict, y)
+    for prediction in predictions.values():
+        escapes, rejects = _errors(prediction, y)
         found = int(np.sum(y == 1)) - escapes
-        rows.append([percent(np.mean(verdict == y)), percent(found / np.sum(y == 1)), percent(found / (found + rejects)), escapes, rejects])
-    return pd.DataFrame(rows, index=list(verdicts), columns=["Trefferquote", "Recall", "Precision", "Schlupf", "Pseudoausschuss"])
+        rows.append([percent(np.mean(prediction == y)), percent(found / np.sum(y == 1)), percent(found / (found + rejects)),
+                     percent(_f1(prediction, y)), escapes, rejects])
+    return pd.DataFrame(rows, index=list(predictions),
+                        columns=["Trefferquote", "Recall", "Precision", "F1-Score", "Schlupf", "Pseudoausschuss"])
 
 
-def plot_models(verdicts, y):
-    """Left: share of correct verdicts. Right: number and kind of wrong verdicts."""
-    names = list(verdicts)
-    hits = np.array([np.mean(v == y) for v in verdicts.values()]) * 100
-    errors = np.array([_errors(v, y) for v in verdicts.values()])
+def plot_models(predictions, y):
+    """Left: accuracy and F1 score. Right: number and kind of wrong predictions."""
+    names = list(predictions)
+    scores = {"Trefferquote": [100 * np.mean(v == y) for v in predictions.values()],
+              "F1-Score": [100 * _f1(v, y) for v in predictions.values()]}
+    errors = np.array([_errors(v, y) for v in predictions.values()])
     rows = np.arange(len(names))
-    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 0.62 * len(names) + 1.5), sharey=True)
-    bars = left.barh(rows, hits, color=[GREY if n.startswith("immer") else NAVY for n in names], height=0.66)
-    left.bar_label(bars, [german(v, 1) + " %" for v in hits], padding=4, fontweight="bold")
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 0.8 * len(names) + 1.7), sharey=True)
+    for (label, values), shift, color in zip(scores.items(), (-0.19, 0.19), (NAVY, GREY)):
+        bars = left.barh(rows + shift, values, color=color, height=0.36, label=label)
+        left.bar_label(bars, [german(v, 1) + " %" for v in values], padding=4, fontsize=11, fontweight="bold")
     left.set(xlim=(0, 118), xticks=range(0, 101, 25))
     left.set_yticks(rows, names)
     left.invert_yaxis()
-    left.set_title("Trefferquote Test (%)", color=NAVY)
+    left.set_title("Trefferquote und F1-Score (%)", color=NAVY)
+    left.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, frameon=False)
     start = np.zeros(len(names))
     for k, (label, color) in enumerate((("Schlupf", RED), ("Pseudoausschuss", GOLD_INK))):
         bars = right.barh(rows, errors[:, k], left=start, color=color, height=0.66, label=label)
@@ -495,8 +490,8 @@ def plot_models(verdicts, y):
     for row, total in zip(rows, start):
         right.text(total + 0.7, row, f"{int(total)} Fehler", va="center", color="#333333")
     right.set(xlim=(0, start.max() * 1.22))
-    right.set_title("Falsche Urteile (von %d Testteilen)" % len(y), color=NAVY)
-    right.legend(loc="lower right")
+    right.set_title("Falsche Vorhersagen (von %d Testteilen)" % len(y), color=NAVY)
+    right.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, frameon=False)
     for ax in (left, right):
         ax.tick_params(axis="y", length=0)
     plt.tight_layout()
