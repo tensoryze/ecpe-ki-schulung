@@ -1,4 +1,4 @@
-"""Notebook 03: hand-crafted features, simple test rules and all figures."""
+"""Notebook 01: hand-crafted features, simple test rules and all figures."""
 import base64
 import io
 from collections import namedtuple
@@ -9,12 +9,14 @@ import numpy as np
 import pandas as pd
 from IPython.display import display
 from matplotlib.colors import ListedColormap
+from matplotlib.patches import FancyBboxPatch
+from PIL import Image
 from scipy import ndimage
 from skimage.feature import hog
 
 from .data import CLASS_NAMES
 from .display import show_gif
-from .style import CLASS_COLORS, GOLD, GOLD_INK, GREEN, GREY, NAVY, RED, TZ, TZ_DIV, german, percent
+from .style import CLASS_COLORS, DPI, GOLD, GOLD_INK, GREEN, GREY, NAVY, RED, TZ, TZ_DIV, german, percent
 
 FEATURE_NAMES = ["Helligkeit", "Übersteuert", "Nahtfläche", "Symmetrie l/r", "Symmetrie o/u", "Kanten", "Textur", "Umfeld"]
 BRIGHTNESS, OVEREXPOSED, SEAM_AREA, SYM_LR, SYM_UD, EDGES, TEXTURE, SURROUND = range(8)
@@ -63,12 +65,6 @@ def all_hand_features(images):
 def all_hog_features(images):
     """HOG numbers of all images: one row per image, 1,764 columns."""
     return np.array([hog(image, **HOG_ARGS) for image in images])
-
-
-def all_pixels(images, size=32):
-    """Images shrunk to size x size, one row per image, values 0 to 1."""
-    small = [cv2.resize(image, (size, size), interpolation=cv2.INTER_AREA) for image in images]
-    return np.array(small).reshape(len(images), -1).astype(np.float32) / 255
 
 
 def change_light(images, factor):
@@ -132,7 +128,8 @@ def _show_photo(fig):
     buffer = io.BytesIO()
     fig.savefig(buffer, format="jpg", dpi=90, bbox_inches="tight", pil_kwargs={"quality": 90, "subsampling": 0})
     plt.close(fig)
-    display({"image/jpeg": base64.b64encode(buffer.getvalue()).decode(), "text/plain": "Figure"}, raw=True)
+    display({"image/jpeg": base64.b64encode(buffer.getvalue()).decode(), "text/plain": "Figure"},
+            metadata={"image/jpeg": {"width": int(Image.open(buffer).width * DPI / 90)}}, raw=True)
 
 
 # ---------------------------------------------------------------- section 2: features
@@ -318,157 +315,10 @@ def animate_3d(F, y, features=(TEXTURE, OVEREXPOSED, SYM_UD)):
         ax.tick_params(axis=axis, labelsize=9)
     ax.legend(loc="upper left", markerscale=2)
     fig.subplots_adjust(0, 0.05, 0.93, 1)
-    show_gif(fig, lambda k: ax.view_init(elev=18, azim=-60 + k * 18), frames=20, interval=220, dpi=90, colors=32)
+    show_gif(fig, lambda k: ax.view_init(elev=18, azim=-60 + k * 12), frames=30, interval=220, dpi=90, colors=32)
 
 
-# ---------------------------------------------------------------- section 5: k nearest neighbours
-
-def plot_neighbors_2d(points, y, new_point, nearest, names=("Textur", "Übersteuert")):
-    """All training parts (left) and a zoom on the new part with its neighbours (right)."""
-    fig, axes = plt.subplots(1, 2, figsize=(12.4, 5))
-    for ax in axes:
-        _scatter(ax, points, y, size=26)
-        ax.set(xlabel=f"{names[0]} (standardisiert)", ylabel=f"{names[1]} (standardisiert)")
-    radius = np.abs(points[nearest] - new_point).max() * 1.9
-    axes[0].add_patch(plt.Rectangle(new_point - radius, 2 * radius, 2 * radius, fill=False, ec=NAVY, lw=2))
-    for p in points[nearest]:
-        axes[1].plot(*zip(new_point, p), color=NAVY, lw=1.2, zorder=1)
-    _scatter(axes[1], points[nearest], y[nearest], size=130, alpha=1)
-    for ax, size in zip(axes, (14, 24)):
-        ax.plot(*new_point, "*", color=GOLD_INK, ms=size, mec="white", zorder=5)
-    axes[0].legend(*[v[:2] for v in axes[0].get_legend_handles_labels()], frameon=True, loc="upper right", markerscale=1.6)
-    axes[1].set_xlim(new_point[0] - radius, new_point[0] + radius)
-    axes[1].set_ylim(new_point[1] - radius, new_point[1] + radius)
-    axes[0].set_title("Alle Trainingsteile, Stern: neues Teil", color=NAVY)
-    votes = int(np.sum(y[nearest]))
-    axes[1].set_title(f"Vergrößerung: {len(nearest)} nächste Nachbarn, {len(nearest) - votes} OK und {votes} NOK", color=NAVY)
-    _comma(*axes)
-    plt.tight_layout()
-    plt.show()
-
-
-def animate_knn(models, P_train, y_train, scores_train, scores_val):
-    """Decision areas of k-NN for growing k."""
-    ks = list(models)
-    gx, gy = np.meshgrid(np.linspace(-2.8, 3.2, 180), np.linspace(-2.2, 3.2, 180))
-    areas = [models[k].predict(np.c_[gx.ravel(), gy.ravel()]).reshape(gx.shape) for k in ks]
-    fig, ax = plt.subplots(figsize=(7.4, 5))
-    picture = ax.imshow(areas[0], extent=(-2.8, 3.2, -2.2, 3.2), origin="lower", cmap=REGIONS, vmin=0, vmax=1, aspect="auto")
-    _scatter(ax, P_train, y_train, size=18, alpha=1)
-    ax.set(xlim=(-2.8, 3.2), ylim=(-2.2, 3.2), xlabel="Textur (standardisiert)", ylabel="Übersteuert (standardisiert)")
-    ax.legend(loc="upper right", frameon=True, markerscale=1.8)
-    title = ax.set_title(" ", color=NAVY)
-    plt.tight_layout()
-
-    def update(i):
-        picture.set_data(areas[i])
-        title.set_text(f"k = {ks[i]}:  Training {percent(scores_train[i], 0)},  Validierung {percent(scores_val[i], 0)}")
-
-    show_gif(fig, update, frames=len(ks), interval=1100, dpi=90)
-
-
-def plot_k_curve(ks, scores_train, scores_val):
-    """Share of correct verdicts over k."""
-    fig, ax = plt.subplots(figsize=(9.5, 3.8))
-    x = np.arange(len(ks))
-    ax.plot(x, np.array(scores_train) * 100, "o-", color=GREY, lw=2)
-    ax.plot(x, np.array(scores_val) * 100, "o-", color=NAVY, lw=2.5)
-    best = int(np.argmax(scores_val))
-    ax.plot(best, scores_val[best] * 100, "o", ms=15, mfc="none", mec=GOLD_INK, mew=2.5)
-    ax.text(best, scores_val[best] * 100 + 2.2, f"bestes k: {ks[best]}", color=GOLD_INK, ha="center", fontweight="bold")
-    ax.text(0.15, scores_train[0] * 100 - 0.3, "Training", color="#6B7686", fontweight="bold")
-    ax.text(0.1, scores_val[0] * 100 - 2.3, "Validierung", color=NAVY, fontweight="bold")
-    ax.set_xticks(x, ks)
-    ax.set(xlabel="Anzahl Nachbarn k", ylabel="Trefferquote (%)", ylim=(79, 102))
-    ax.grid(alpha=0.3)
-    plt.tight_layout()
-    plt.show()
-
-
-def show_neighbors(X_test, y_test, X_train, y_train, queries, nearest):
-    """Test images (left, framed) and their five most similar training images."""
-    fig, axes = plt.subplots(len(queries), 6, figsize=(11, 1.98 * len(queries) + 0.3))
-    for row, q, neighbors in zip(axes, queries, nearest):
-        votes = int(np.sum(y_train[neighbors]))
-        verdict = int(votes > len(neighbors) / 2)
-        _grey(row[0], X_test[q], f"Test: {CLASS_NAMES[y_test[q]]}, Urteil: {CLASS_NAMES[verdict]}", GREEN if verdict == y_test[q] else RED)
-        row[0].title.set_fontsize(10)
-        row[0].add_patch(plt.Rectangle((0, 0), 127, 127, fill=False, ec=GOLD_INK, lw=5))
-        for ax, i in zip(row[1:], neighbors):
-            _grey(ax, X_train[i], CLASS_NAMES[y_train[i]], _color(y_train[i]))
-            ax.title.set_fontsize(10)
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-# ---------------------------------------------------------------- sections 6 and 7: comparison, weights
-
-def plot_comparison(table, baseline):
-    """Bars: share of correct test verdicts per feature set (columns) and method (rows)."""
-    fig, ax = plt.subplots(figsize=(11, 4.4))
-    width = 0.27
-    for j, (method, row) in enumerate(table.iterrows()):
-        bars = ax.bar(np.arange(len(row)) + (j - 1) * width, row * 100, width * 0.94, color=BAR_COLORS[j], label=method)
-        ax.bar_label(bars, [german(v * 100, 1) for v in row], padding=2)
-    ax.axhline(baseline * 100, color=GOLD_INK, ls="--", lw=2)
-    ax.text(-0.46, baseline * 100 - 2, "immer\nNOK", color=GOLD_INK, ha="right", va="top", fontweight="bold")
-    ax.set_xticks(range(table.shape[1]), table.columns)
-    ax.set(xlim=(-0.75, table.shape[1] - 0.5), ylim=(0, 122), yticks=range(0, 101, 20), ylabel="Trefferquote Test (%)")
-    ax.legend(ncol=3, loc="upper center")
-    plt.tight_layout()
-    plt.show()
-
-
-def plot_light_curves(lights, curves, baseline):
-    """Share of correct verdicts over the brightness of the test images."""
-    fig, ax = plt.subplots(figsize=(10.5, 4.4))
-    for (name, values), color, marker in zip(curves.items(), [GOLD_INK, NAVY, GREY], "osD"):
-        ax.plot(np.array(lights) * 100, np.array(values) * 100, "-", marker=marker, lw=2.5, color=color, label=name)
-    ax.axhline(baseline * 100, color="#555555", ls="--", lw=1)
-    ax.text(30, baseline * 100 - 2, "immer NOK", color="#555555", va="top")
-    ax.axvline(100, color=GREY, lw=1, ls=":")
-    ax.text(101, 28, "Licht im Training", color="#6B7686")
-    ax.set(ylim=(25, 103), xlabel="Helligkeit der Testbilder (%)", ylabel="Trefferquote Test (%)")
-    ax.grid(alpha=0.3)
-    ax.legend(title="SVM mit", loc="lower right", bbox_to_anchor=(1, 0.08))
-    plt.tight_layout()
-    plt.show()
-
-
-def plot_weights(weights, names=FEATURE_NAMES):
-    """Weights of the eight features as bars."""
-    order = np.argsort(weights)
-    fig, ax = plt.subplots(figsize=(9.5, 3.9))
-    values = np.array(weights)[order]
-    bars = ax.barh([names[k] for k in order], values, color=[GOLD_INK if v > 0 else NAVY for v in values])
-    ax.bar_label(bars, [german(v, 2).replace("-", "\u2212") for v in values], padding=4)
-    ax.axvline(0, color=GREY, lw=1)
-    limit = np.abs(values).max() * 1.2
-    ax.set_xlim(-limit, limit)
-    ax.set_xlabel("Gewicht:   links spricht ein hoher Wert für OK, rechts für NOK")
-    ax.xaxis.set_major_formatter(lambda v, _: german(v, 1).replace("-", "\u2212"))
-    plt.tight_layout()
-    plt.show()
-
-
-def show_weights(weights, images, scores, y):
-    """Pixel weights as a stencil, on the mean image, and the two clearest verdicts."""
-    m = np.abs(weights).max()
-    axis = np.linspace(0, 127, weights.shape[0])
-    fig, axes = plt.subplots(1, 4, figsize=(13, 3.6))
-    axes[0].imshow(weights, cmap=TZ_DIV, vmin=-m, vmax=m)
-    axes[0].set_title("Gewichte\nGold NOK, Navy OK", color=NAVY)
-    axes[0].axis("off")
-    _grey(axes[1], images.mean(0), "Stärkste Gewichte\nauf dem Mittelwertbild")
-    axes[1].contour(axis, axis, weights, levels=[0.5 * m], colors=[GOLD], linewidths=3)
-    axes[1].contour(axis, axis, weights, levels=[-0.5 * m], colors=["#6C93E0"], linewidths=3, linestyles="-")
-    for ax, i, name in ((axes[2], scores.argmin(), "OK"), (axes[3], scores.argmax(), "NOK")):
-        _grey(ax, images[i], f"Deutlichstes {name}\n(Label: {CLASS_NAMES[y[i]]})", _color(y[i]))
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-# ---------------------------------------------------------------- section 8: confusion matrix
+# ---------------------------------------------------------------- section 7: confusion matrix
 
 def plot_confusion(matrices):
     """One or more confusion matrices side by side: {title: matrix}."""
@@ -491,130 +341,7 @@ def plot_confusion(matrices):
     plt.show()
 
 
-# ---------------------------------------------------------------- section 9: blending
-
-def animate_blend(mean_ok, mean_nok):
-    """Blend the mean OK image into the mean NOK image."""
-    alphas = np.r_[0, 0, np.linspace(0, 1, 11), 1, 1, np.linspace(1, 0, 11)[1:-1]]
-    fig, axes = plt.subplots(1, 3, figsize=(9.6, 3.6))
-    _grey(axes[0], mean_ok, "Mittelwert OK", "#333333")
-    _grey(axes[2], mean_nok, "Mittelwert NOK", "#333333")
-    picture = axes[1].imshow(mean_ok, cmap="gray", vmin=0, vmax=255)
-    axes[1].axis("off")
-    title = axes[1].set_title(" ", color="#333333")
-    plt.tight_layout()
-
-    def update(k):
-        picture.set_data((1 - alphas[k]) * mean_ok + alphas[k] * mean_nok)
-        title.set_text(f"{percent(1 - alphas[k], 0)} OK + {percent(alphas[k], 0)} NOK")
-
-    show_gif(fig, update, frames=len(alphas), interval=160, dpi=90)
-
-
-def show_difference(mean_ok, mean_nok):
-    """Difference of the two mean images."""
-    diff = mean_nok - mean_ok
-    m = np.abs(diff).max()
-    fig, ax = plt.subplots(figsize=(5.2, 4.2))
-    shown = ax.imshow(diff, cmap=TZ_DIV, vmin=-m, vmax=m)
-    bar = fig.colorbar(shown, ax=ax, fraction=0.046)
-    bar.outline.set_visible(False)
-    bar.set_label("Unterschied in Grauwerten")
-    ax.set_title("NOK minus OK", color=NAVY)
-    ax.axis("off")
-    plt.tight_layout()
-    plt.show()
-
-
-# ---------------------------------------------------------------- section 10: PCA and t-SNE
-
-def show_patterns(pca, count=16):
-    """The first basic patterns of the PCA."""
-    size = int(np.sqrt(pca.components_.shape[1]))
-    fig, axes = plt.subplots(2, count // 2, figsize=(13, 4.2))
-    for i, ax in enumerate(axes.flat):
-        pattern = pca.components_[i].reshape(size, size)
-        m = np.abs(pattern).max()
-        ax.imshow(pattern, cmap=TZ_DIV, vmin=-m, vmax=m)
-        ax.set_title(f"Muster {i + 1}", color=NAVY, fontsize=11)
-        ax.axis("off")
-    plt.tight_layout()
-    plt.show()
-
-
-def plot_explained(pca):
-    """Explained variance over the number of patterns."""
-    total = np.cumsum(pca.explained_variance_ratio_) * 100
-    fig, ax = plt.subplots(figsize=(10, 3.8))
-    ax.plot(np.arange(1, len(total) + 1), total, color=NAVY, lw=2.5)
-    for target in (50, 80, 90):
-        n = int(np.argmax(total >= target)) + 1
-        ax.plot(n, total[n - 1], "o", color=GOLD_INK, ms=9)
-        ax.text(n + 4, total[n - 1] - 6, f"{n} Muster: {target} %", color=GOLD_INK, fontweight="bold")
-    ax.set(xlabel="Anzahl Grundmuster", ylabel="erklärte Streuung (%)", ylim=(0, 102), xlim=(0, len(total)))
-    ax.grid(alpha=0.3)
-    plt.tight_layout()
-    plt.show()
-
-
-def animate_reconstruction(pca, pixels):
-    """Rebuild images from a growing number of patterns."""
-    steps = [0, 1, 2, 3, 5, 8, 12, 18, 25, 35, 50, 70, 100, 140, 200, 200]
-    size = int(np.sqrt(pixels.shape[1]))
-    codes = pca.transform(pixels)
-    fig, axes = plt.subplots(2, len(pixels), figsize=(1.6 * len(pixels), 3.9))
-    pictures = []
-    for (top, bottom), p in zip(axes.T, pixels):
-        _grey(top, p.reshape(size, size), vmax=1)
-        pictures.append(bottom.imshow(np.zeros((size, size)), cmap="gray", vmin=0, vmax=1))
-        bottom.axis("off")
-    fig.text(0.012, 0.69, "Original", rotation=90, va="center", color=NAVY, fontweight="bold")
-    fig.text(0.012, 0.25, "Nachbau", rotation=90, va="center", color=NAVY, fontweight="bold")
-    title = fig.suptitle(" ", color=NAVY, fontweight="bold")
-    plt.tight_layout(rect=(0.03, 0, 1, 1))
-
-    def update(k):
-        n = steps[k]
-        for picture, p in zip(pictures, codes[:, :n] @ pca.components_[:n] + pca.mean_):
-            picture.set_data(np.clip(p.reshape(size, size), 0, 1))
-        title.set_text("Nachbau: nur Mittelwertbild" if n == 0 else f"Nachbau: Mittelwertbild und {n} Grundmuster")
-
-    show_gif(fig, update, frames=len(steps), interval=700, dpi=90, colors=48)
-
-
-def plot_embeddings(embeddings, y):
-    """Point clouds side by side: {title: N x 2 array}."""
-    fig, axes = plt.subplots(1, len(embeddings), figsize=(6.2 * len(embeddings), 4.9), squeeze=False)
-    for ax, (title, Z) in zip(axes[0], embeddings.items()):
-        _scatter(ax, Z, y, size=22)
-        ax.set_title(title, color=NAVY)
-        ax.set(xticks=[], yticks=[])
-        ax.legend(frameon=True)
-    plt.tight_layout()
-    plt.show()
-
-
-def show_map(Z, y, images, count=90, size=0.36):
-    """Map of images: every picture sits where its point lies; frame colour = class."""
-    from matplotlib.offsetbox import AnnotationBbox, OffsetImage
-    span = np.ptp(Z, axis=0)
-    chosen = []
-    for i in np.random.default_rng(0).permutation(len(Z)):
-        if all((np.abs(Z[i] - Z[j]) / span > (0.066, 0.1)).any() for j in chosen) and len(chosen) < count:
-            chosen.append(i)
-    fig, ax = plt.subplots(figsize=(12, 8))
-    ax.scatter(*Z.T, s=1, alpha=0)
-    for i in chosen:
-        box = AnnotationBbox(OffsetImage(images[i], zoom=size, cmap="gray"), Z[i], pad=0.12, frameon=True,
-                             bboxprops=dict(edgecolor=_color(y[i]), lw=2.5))
-        ax.add_artist(box)
-    ax.margins(0.04)
-    ax.axis("off")
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-# ---------------------------------------------------------------- section 11: overfitting
+# ---------------------------------------------------------------- section 6: decision tree
 
 def plot_depth(depths, scores_train, scores_val):
     """Share of correct verdicts over the depth of the tree."""
@@ -633,5 +360,144 @@ def plot_depth(depths, scores_train, scores_val):
     ax.set(xlabel="Tiefe des Baums (Anzahl Fragen nacheinander)", ylabel="Trefferquote (%)", ylim=(70, 103))
     ax.set_xticks(depths)
     ax.grid(alpha=0.3)
+    plt.tight_layout()
+    plt.show()
+
+
+UNITS = {OVEREXPOSED: " %", SEAM_AREA: " %", EDGES: " %"}
+
+
+def _limit(k, value):
+    """Threshold of a question in German format, with unit."""
+    return german(value, 2 if k in (SYM_LR, SYM_UD) else 1) + UNITS.get(k, "")
+
+
+def _counts(t, node):
+    """Number of OK and NOK training parts in a node."""
+    share = t.value[node][0]
+    return np.round(share / share.sum() * t.n_node_samples[node]).astype(int)
+
+
+def show_tree(tree):
+    """Draw a trained decision tree with its questions, thresholds and verdicts."""
+    t, depth = tree.tree_, tree.get_depth()
+    leaves = [n for n in _walk(t) if t.feature[n] < 0]
+    place = {n: (k + 0.5, 0) for k, n in enumerate(leaves)}
+
+    def locate(n, level):
+        if t.feature[n] < 0:
+            place[n] = (place[n][0], level)
+        else:
+            x = [locate(child, level + 1) for child in (t.children_left[n], t.children_right[n])]
+            place[n] = (sum(x) / 2, level)
+        return place[n][0]
+
+    locate(0, 0)
+    size = 12 if len(leaves) > 4 else 15
+    width = max(7, (2.05 if len(leaves) > 4 else 2.8) * len(leaves))
+    fig, ax = plt.subplots(figsize=(width, 1.8 * depth + 1.1))
+    for n, (x, level) in place.items():
+        ok, nok = _counts(t, n)
+        if t.feature[n] < 0:
+            color, fill = (GREEN, "#E3F1E9") if ok > nok else (RED, "#F6DAD6")
+            ax.text(x, -level, f"Urteil {'OK' if ok > nok else 'NOK'}", ha="center", va="bottom", color=color, fontsize=size + 1, fontweight="bold", zorder=4)
+            ax.text(x, -level - 0.06, f"{ok} OK, {nok} NOK", ha="center", va="top", color="#333333", fontsize=size - 1, zorder=4)
+            ax.add_patch(FancyBboxPatch((x - 0.36, -level - 0.28), 0.72, 0.56, boxstyle="round,pad=0.04", fc=fill, ec=color, lw=1.8, zorder=3, mutation_aspect=0.9))
+            continue
+        ax.text(x, -level, f"{FEATURE_NAMES[t.feature[n]]}\nüber {_limit(t.feature[n], t.threshold[n])}?", ha="center", va="center", color="white",
+                fontsize=size, fontweight="bold", zorder=4, linespacing=1.25, bbox=dict(boxstyle="round,pad=0.5", fc=NAVY, ec="none"))
+        for child, answer in ((t.children_left[n], "nein"), (t.children_right[n], "ja")):
+            cx, cl = place[child]
+            ax.plot([x, cx], [-level, -cl], color=GREY, lw=2, zorder=1)
+            ax.text(x + 0.52 * (cx - x), -level + 0.52 * (level - cl), answer, ha="center", va="center", color=NAVY, fontsize=size, zorder=2,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none"))
+    ax.set(xlim=(0, len(leaves)), ylim=(-depth - 0.4, 0.4))
+    ax.axis("off")
+    plt.tight_layout()
+    plt.show()
+
+
+def _walk(t, node=0):
+    """All nodes from left to right."""
+    yield node
+    if t.feature[node] >= 0:
+        yield from _walk(t, t.children_left[node])
+        yield from _walk(t, t.children_right[node])
+
+
+def print_rules(tree):
+    """Every path through the tree as one rule."""
+    t, rules = tree.tree_, []
+
+    def follow(n, conditions):
+        if t.feature[n] < 0:
+            rules.append((conditions, _counts(t, n)))
+            return
+        name, limit = FEATURE_NAMES[t.feature[n]], _limit(t.feature[n], t.threshold[n])
+        follow(t.children_left[n], conditions + [f"{name} bis {limit}"])
+        follow(t.children_right[n], conditions + [f"{name} über {limit}"])
+
+    follow(0, [])
+    for k, (conditions, (ok, nok)) in enumerate(rules, 1):
+        verdict = "OK" if ok > nok else "NOK"
+        print(f"Regel {k}: Wenn {' und '.join(conditions)}, dann {verdict}.")
+        print(f"         Trainingsteile: {ok} OK, {nok} NOK\n")
+
+
+def explain_verdict(tree, features):
+    """Questions and answers for one part."""
+    t, n = tree.tree_, 0
+    while t.feature[n] >= 0:
+        k = t.feature[n]
+        yes = features[k] > t.threshold[n]
+        print(f"{FEATURE_NAMES[k]} über {_limit(k, t.threshold[n])}?  Wert {_limit(k, features[k])}: {'ja' if yes else 'nein'}")
+        n = t.children_right[n] if yes else t.children_left[n]
+    ok, nok = _counts(t, n)
+    print("Urteil:", "OK" if ok > nok else "NOK")
+
+
+# ---------------------------------------------------------------- section 8: comparison of all models
+
+def _errors(verdict, y):
+    """Number of escapes (NOK released) and false rejects (OK rejected)."""
+    verdict = np.asarray(verdict)
+    return int(np.sum((verdict == 0) & (y == 1))), int(np.sum((verdict == 1) & (y == 0)))
+
+
+def compare_models(verdicts, y):
+    """Table with the key figures of several models: {name: verdicts}."""
+    rows = []
+    for verdict in verdicts.values():
+        escapes, rejects = _errors(verdict, y)
+        found = int(np.sum(y == 1)) - escapes
+        rows.append([percent(np.mean(verdict == y)), percent(found / np.sum(y == 1)), percent(found / (found + rejects)), escapes, rejects])
+    return pd.DataFrame(rows, index=list(verdicts), columns=["Trefferquote", "Recall", "Precision", "Schlupf", "Pseudoausschuss"])
+
+
+def plot_models(verdicts, y):
+    """Left: share of correct verdicts. Right: number and kind of wrong verdicts."""
+    names = list(verdicts)
+    hits = np.array([np.mean(v == y) for v in verdicts.values()]) * 100
+    errors = np.array([_errors(v, y) for v in verdicts.values()])
+    rows = np.arange(len(names))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13, 0.62 * len(names) + 1.5), sharey=True)
+    bars = left.barh(rows, hits, color=[GREY if n.startswith("immer") else NAVY for n in names], height=0.66)
+    left.bar_label(bars, [german(v, 1) + " %" for v in hits], padding=4, fontweight="bold")
+    left.set(xlim=(0, 118), xticks=range(0, 101, 25))
+    left.set_yticks(rows, names)
+    left.invert_yaxis()
+    left.set_title("Trefferquote Test (%)", color=NAVY)
+    start = np.zeros(len(names))
+    for k, (label, color) in enumerate((("Schlupf", RED), ("Pseudoausschuss", GOLD_INK))):
+        bars = right.barh(rows, errors[:, k], left=start, color=color, height=0.66, label=label)
+        right.bar_label(bars, [v if v > 1 else "" for v in errors[:, k]], label_type="center", color="white", fontweight="bold")
+        start += errors[:, k]
+    for row, total in zip(rows, start):
+        right.text(total + 0.7, row, f"{int(total)} Fehler", va="center", color="#333333")
+    right.set(xlim=(0, start.max() * 1.22))
+    right.set_title("Falsche Urteile (von %d Testteilen)" % len(y), color=NAVY)
+    right.legend(loc="lower right")
+    for ax in (left, right):
+        ax.tick_params(axis="y", length=0)
     plt.tight_layout()
     plt.show()

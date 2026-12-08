@@ -1,4 +1,4 @@
-"""Figures and animations for notebook 00 (the weld seam dataset)."""
+"""Figures and animations for notebook 02 (the weld seam dataset)."""
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import ListedColormap

@@ -1,4 +1,4 @@
-"""Figures for notebook 01: pixels, colour channels, histograms, point operations and thresholds."""
+"""Figures for notebook 00: pixels, colour channels, histograms, point operations and thresholds."""
 import base64
 import io
 
@@ -11,7 +11,7 @@ from scipy import ndimage
 from skimage.color import label2rgb
 
 from .display import show_gif
-from .style import GOLD, GOLD_INK, GREY, NAVY, TZ, german, percent
+from .style import GOLD, GOLD_INK, GREY, NAVY, TZ, compact, german, percent
 
 HEIGHT_COLORS = ["#0A1A36", NAVY, "#8FA3C4", GOLD, "#F7F3D6"]   # low to high
 EASE = 0.5 - 0.5 * np.cos(np.pi * np.linspace(0, 1, 14))   # smooth movement for animations
@@ -37,14 +37,15 @@ def _show_color(fig):
     buffer = io.BytesIO()
     fig.savefig(buffer, format="jpeg", dpi=90, pil_kwargs={"quality": 88})
     plt.close(fig)
-    display({"image/jpeg": base64.b64encode(buffer.getvalue()).decode(), "text/plain": "Bild"}, raw=True)
+    display({"image/jpeg": base64.b64encode(buffer.getvalue()).decode(), "text/plain": "Bild"},
+            metadata=compact(fig, "image/jpeg"), raw=True)
 
 
 def _histogram(ax, image, log=False):
     """Draw the histogram of a grey value image."""
     ax.hist(np.ravel(image), bins=64, range=(0, 256), color=NAVY)
     ax.set_xlim(0, 256)
-    ax.set_xticks([0, 64, 128, 192, 255] if ax.get_window_extent().width > 300 else [0, 128, 255])
+    ax.set_xticks([0, 64, 128, 192, 255] if ax.get_window_extent().width > 220 else [0, 128, 255])
     ax.set_xlabel("Grauwert")
     ax.set_yticks([])
     ax.spines["left"].set_visible(False)

@@ -10,7 +10,7 @@ import numpy as np
 from IPython.display import display
 from PIL import Image
 
-from .style import NAVY
+from .style import NAVY, compact
 
 
 def ensure(module, package=None):
@@ -42,6 +42,7 @@ def show_images(images, titles=None, cols=None, size=2.6, cmap="gray", vmin=0, v
 
 def show_gif(fig, update, frames, interval=150, dpi=72, colors=64):
     """Animation as a looping picture: calls update(k) for every frame; visible without running the cell."""
+    interval = max(350, int(interval * 1.6))          # calm pace
     fig.set_dpi(dpi)
     pictures = []
     for k in range(frames):
@@ -51,5 +52,7 @@ def show_gif(fig, update, frames, interval=150, dpi=72, colors=64):
         pictures.append(frame.quantize(colors, dither=Image.Dither.NONE))
     plt.close(fig)
     buffer = io.BytesIO()
-    pictures[0].save(buffer, "GIF", save_all=True, append_images=pictures[1:], duration=interval, loop=0, optimize=True)
-    display({"image/png": base64.b64encode(buffer.getvalue()).decode(), "text/plain": "Animation"}, raw=True)
+    pictures[0].save(buffer, "GIF", save_all=True, append_images=pictures[1:],
+                     duration=[interval] * (frames - 1) + [max(1500, 2 * interval)], loop=0, optimize=True)
+    display({"image/png": base64.b64encode(buffer.getvalue()).decode(), "text/plain": "Animation"},
+            metadata=compact(fig, "image/png"), raw=True)

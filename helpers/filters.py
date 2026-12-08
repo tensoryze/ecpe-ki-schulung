@@ -1,4 +1,4 @@
-"""Figures, animations and test images for notebook 02 (filters)."""
+"""Figures, animations and test images for notebook 01 (filters)."""
 import time
 
 import cv2
