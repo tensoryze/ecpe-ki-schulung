@@ -35,13 +35,6 @@ def process_window():
     return points[keep][:240], (radius[keep][:240] > 1.3).astype(int)
 
 
-def sensor_data():
-    """40 measurements of a sensor: straight line with slope 0.8 and offset 2 plus noise."""
-    generator = torch.Generator().manual_seed(0)
-    x = torch.linspace(-5, 5, 40)
-    return x, 0.8 * x + 2 + 0.8 * torch.randn(40, generator=generator)
-
-
 def shift_right(images, pixels):
     """Move all images to the right; the free border repeats the first column."""
     if pixels == 0:
@@ -93,7 +86,7 @@ def _line(ax, w, b):
 # ---------------------------------------------------------------- sections 1 and 2: neuron, perceptron
 
 def plot_line(points, target, w, b):
-    """Parts, border of one neuron and number of correct verdicts."""
+    """Parts, border of one neuron and number of correct predictions."""
     w = np.asarray(w, float)
     fig, ax = plt.subplots(figsize=(6.6, 4.9))
     _line(ax, w, b)
@@ -101,9 +94,22 @@ def plot_line(points, target, w, b):
     _process_axes(ax)
     hits = int(np.sum((points @ w + b > 0) == target))
     ax.set_title(f"{hits} von {len(target)} Teilen richtig ({percent(hits / len(target), 0)})", color=NAVY)
-    ax.legend(title="Label", loc="center left", bbox_to_anchor=(1.01, 0.5))
+    ax.legend(title="Prüfergebnis", loc="center left", bbox_to_anchor=(1.01, 0.5))
     plt.tight_layout()
     plt.show()
+
+
+def train_perceptron(points, target, w, b, learning_rate=0.1, rounds=2):
+    """Perceptron learning rule: correct weights and bias after every wrong prediction."""
+    w = np.asarray(w, float)
+    history = [(w, b, None)]
+    for i in list(range(len(points))) * rounds:
+        error = target[i] - int(points[i] @ w + b > 0)     # 0 if the prediction is right
+        if error != 0:
+            w = w + learning_rate * error * points[i]
+            b = b + learning_rate * error
+            history.append((w, b, i))
+    return history
 
 
 def animate_perceptron(points, target, history):
@@ -119,7 +125,7 @@ def animate_perceptron(points, target, history):
         if part is not None and frame < len(history):
             ax.plot(*points[part], "o", ms=19, mfc="none", mec=DARK, mew=2.5, zorder=4)
         _process_axes(ax)
-        ax.legend(title="Label", loc="center left", bbox_to_anchor=(1.01, 0.5))
+        ax.legend(title="Prüfergebnis", loc="center left", bbox_to_anchor=(1.01, 0.5))
         ax.set_title(f"Korrektur {k}: {percent(np.mean((points @ w + b > 0) == target), 0)} richtig", color=NAVY)
 
     update(0)
@@ -161,7 +167,7 @@ def animate_window(neurons=8, activation="relu", steps=500):
             ax.contour(a, b, p, [0.5], colors=[NAVY], linewidths=3, zorder=2)
         _parts(ax, points, target, 20)
         _process_axes(ax)
-        ax.legend(title="Label", loc="center left", bbox_to_anchor=(1.01, 0.5))
+        ax.legend(title="Prüfergebnis", loc="center left", bbox_to_anchor=(1.01, 0.5))
         ax.set_title(f"{neurons} {'Neuron' if neurons == 1 else 'Neuronen'}, {name}, Schritt {step}: {percent(acc, 0)} richtig", color=NAVY)
 
     update(0)
@@ -284,39 +290,7 @@ def animate_landscape(learning_rate=0.9, steps=18):
     show_gif(fig, update, frames=steps + 4, interval=350, dpi=90, colors=200)
 
 
-# ---------------------------------------------------------------- section 6: straight line
-
-def animate_fit(x, y, history):
-    """Straight line during training; history holds (slope, offset, loss) of every step."""
-    history = np.array(history)
-    marks = sorted(set(np.round(np.linspace(0, 1, 20) ** 1.8 * (len(history) - 1)).astype(int)))
-    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.8))
-    left.scatter(x, y, color=GREY, s=26)
-    left.set(xlabel="Messgröße x", ylabel="Sensorwert y")
-    line, = left.plot([], [], color=NAVY, lw=3)
-    title = left.set_title("Schritt", color=NAVY)
-    right.plot(history[:, 2], color=GREY, alpha=0.4, lw=2)
-    curve, = right.plot([], [], color=NAVY, lw=2.5)
-    point, = right.plot([], [], "o", color=GOLD_INK, ms=10)
-    right.set(xlabel="Schritt", ylabel="Verlust", ylim=(0, None))
-    title_right = right.set_title("Verlust", color=NAVY)
-    _comma(left, right)
-    plt.tight_layout()
-    ends = np.array([float(x.min()), float(x.max())])
-
-    def update(frame):
-        k = marks[min(frame, len(marks) - 1)]
-        slope, offset, loss = history[k]
-        line.set_data(ends, slope * ends + offset)
-        curve.set_data(np.arange(k + 1), history[:k + 1, 2])
-        point.set_data([k], [loss])
-        title.set_text(f"Schritt {k + 1}: y = {german(slope, 2)} · x + {german(offset, 2)}")
-        title_right.set_text(f"Verlust {german(loss, 2)}")
-
-    show_gif(fig, update, frames=len(marks) + 4, interval=350, dpi=90)
-
-
-# ---------------------------------------------------------------- section 7: multilayer network
+# ---------------------------------------------------------------- section 6: multilayer network
 
 class TrainingLog:
     """Collects loss, accuracy and the weights of the first layer during training."""
@@ -431,17 +405,17 @@ def animate_weights(log, count=10):
     show_gif(fig, update, frames=len(changes) + 3, interval=350, dpi=66, colors=72)
 
 
-# ---------------------------------------------------------------- section 8: predictions
+# ---------------------------------------------------------------- section 7: predictions
 
 def show_predictions(images, probabilities, y, parts):
-    """Images with label, verdict and probability of NOK."""
-    verdict = probabilities.argmax(axis=1)
+    """Images with label, prediction and probability of NOK."""
+    predicted = probabilities.argmax(axis=1)
     fig, axes = plt.subplots(2, len(parts), figsize=(1.8 * len(parts), 2.75), gridspec_kw={"height_ratios": [5, 1]}, squeeze=False)
     for (top, bottom), i in zip(axes.T, parts):
-        right = verdict[i] == y[i]
+        right = predicted[i] == y[i]
         top.imshow(images[i], cmap="gray", vmin=0, vmax=255)
         top.axis("off")
-        top.set_title(f"Label {CLASS_NAMES[y[i]]}", color=NAVY, fontsize=11)
+        top.set_title(f"Annotation {CLASS_NAMES[y[i]]}", color=NAVY, fontsize=11)
         p = probabilities[i, 1]
         bottom.barh([0], [1], color="#E9ECF1", height=1)
         bottom.barh([0], [p], color=GREEN if right else RED, height=1)
@@ -453,7 +427,7 @@ def show_predictions(images, probabilities, y, parts):
     plt.show()
 
 
-# ---------------------------------------------------------------- section 9: shifted images
+# ---------------------------------------------------------------- section 8: shifted images
 
 def animate_shift(images, shifts, hits, baseline, example=40):
     """One test image moves to the right; accuracy of the network for every shift."""
