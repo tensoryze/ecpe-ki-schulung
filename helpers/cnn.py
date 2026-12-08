@@ -267,7 +267,7 @@ def show_errors(images, y, probs, most=8):
     for ax in axes.flat:
         ax.axis("off")
     for ax, i in zip(axes.flat, wrong):
-        _grey(ax, images[i], f"Annotation {CLASS_NAMES[y[i]]}\nNetz {CLASS_NAMES[predicted[i]]}, {percent(sure[i], 0)}", RED, 11)
+        _grey(ax, images[i], f"Annotation {CLASS_NAMES[y[i]]}\nVorhersage {CLASS_NAMES[predicted[i]]}, {percent(sure[i], 0)}", RED, 11)
     plt.tight_layout()
     plt.show()
 

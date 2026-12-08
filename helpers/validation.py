@@ -117,8 +117,8 @@ def _matrix(ax, numbers, size=24):
         ax.text(j, i - 0.12, german(n), ha="center", va="center", fontsize=size, fontweight="bold", color=INKS[i][j])
         ax.text(j, i + 0.27, NOTES[i][j], ha="center", va="center", fontsize=12, color="#333333")
     ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5))
-    ax.set_xticks(range(2), ["Modell sagt NOK", "Modell sagt OK"])
-    ax.set_yticks(range(2), ["Ist NOK", "Ist OK"])
+    ax.set_xticks(range(2), ["Vorhersage NOK", "Vorhersage OK"])
+    ax.set_yticks(range(2), ["Annotation NOK", "Annotation OK"])
     ax.xaxis.tick_top()
     ax.spines[:].set_visible(False)
     ax.tick_params(length=0, labelsize=12)
@@ -139,7 +139,7 @@ def show_scored(images, is_nok, score, count=6):
         ranked = np.where(group)[0][np.argsort(score[group])]
         for ax, i in zip(row, ranked[np.linspace(0, len(ranked) - 1, count).astype(int)]):
             right = (score[i] >= 0.5) == is_nok[i]
-            _grey(ax, images[i], f"Ist {name}\nScore {german(score[i], 2)}", GREEN if right else RED)
+            _grey(ax, images[i], f"Annotation {name}\nScore {german(score[i], 2)}", GREEN if right else RED)
     plt.tight_layout()
     plt.show()
 

@@ -223,7 +223,7 @@ def plot_stages(network, image, picture):
         x = layer(x)
         a = x[0].detach().cpu()
         best = a[:, 1:-1, 1:-1].std((1, 2)).argsort(descending=True)[:2]
-        maps.append((f"{name}: {a.shape[0]} Feature Maps\n{a.shape[1]} × {a.shape[2]} Pixel", a[best].numpy()))
+        maps.append((f"{name}\n{a.shape[0]} Feature Maps\n{a.shape[1]} × {a.shape[2]} Werte", a[best].numpy()))
     fig, axes = plt.subplots(2, 5, figsize=(11, 4.9))
     _grey(axes[0, 0], picture, "Eingang\n128 × 128 Pixel", size=12)
     axes[1, 0].axis("off")
@@ -405,7 +405,7 @@ def show_cams(images, cams, y, p):
     for k in range(n):
         color = GREEN if predicted[k] == y[k] else RED
         _grey(axes[0, k], images[k], f"Annotation {CLASS_NAMES[y[k]]}", NAVY)
-        _heat(axes[1, k], images[k], cams[k], f"Modell {CLASS_NAMES[predicted[k]]}", color)
+        _heat(axes[1, k], images[k], cams[k], f"Vorhersage {CLASS_NAMES[predicted[k]]}", color)
     plt.subplots_adjust(0.005, 0.01, 0.995, 0.93, 0.06, 0.16)
     _show_photo(fig)
 
