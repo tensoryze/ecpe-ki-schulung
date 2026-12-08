@@ -1,4 +1,4 @@
-"""Notebook 04: deep networks, transfer learning, explanations of a verdict and all figures."""
+"""Notebook 04: deep networks, transfer learning, explanations of a prediction and all figures."""
 import base64
 import io
 import math
@@ -95,18 +95,18 @@ def probability(model, images):
 
 
 def accuracy(model, images, labels):
-    """Share of correct verdicts."""
+    """Share of correct predictions."""
     return float((run(model, images).argmax(1) == labels).float().mean())
 
 
 # ---------------------------------------------------------------- small drawing helpers
 
-def _verdict(p):
+def _predicted(p):
     return (np.asarray(p) >= 0.5).astype(int)
 
 
 def _sure(p):
-    """Confidence of a verdict as text."""
+    """Confidence of a prediction as text."""
     return percent(max(p, 1 - p), 0)
 
 
@@ -317,25 +317,25 @@ def plot_result(y, p):
     notes = [["richtig\nfreigegeben", "Pseudo-\nausschuss"], ["Schlupf", "richtig\naussortiert"]]
     fills = [["#E3F1E9", "#FBEBD3"], ["#F6DAD6", "#E3F1E9"]]
     inks = [[GREEN, GOLD_INK], [RED, GREEN]]
-    verdict = _verdict(p)
+    predicted = _predicted(p)
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(11, 4.3), gridspec_kw={"width_ratios": [1, 1.55]})
     for i in range(2):
         for j in range(2):
             ax.add_patch(plt.Rectangle((j - 0.48, i - 0.48), 0.96, 0.96, color=fills[i][j]))
-            ax.text(j, i - 0.12, np.sum((y == i) & (verdict == j)), ha="center", va="center", fontsize=24, fontweight="bold", color=inks[i][j])
+            ax.text(j, i - 0.12, np.sum((y == i) & (predicted == j)), ha="center", va="center", fontsize=24, fontweight="bold", color=inks[i][j])
             ax.text(j, i + 0.25, notes[i][j], ha="center", va="center", color="#333333")
-    ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5), xlabel="Urteil des Modells", ylabel="Label", aspect="equal")
+    ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5), xlabel="Vorhersage des Modells", ylabel="Annotation", aspect="equal")
     ax.set_xticks(range(2), CLASS_NAMES)
     ax.set_yticks(range(2), CLASS_NAMES)
     ax.spines[:].set_visible(False)
     ax.tick_params(length=0)
-    ax.set_title(f"{np.sum(verdict == y)} von {len(y)} richtig", color=NAVY)
+    ax.set_title(f"{np.sum(predicted == y)} von {len(y)} richtig", color=NAVY)
     jitter = np.random.default_rng(0).uniform(-0.3, 0.3, len(y))
-    right = verdict == y
+    right = predicted == y
     for ok, color, size in [(True, GREEN, 34), (False, RED, 90)]:
         bx.scatter(p[right == ok], (y + jitter)[right == ok], s=size, color=color, alpha=0.75, edgecolor="white", lw=0.6, zorder=3)
     bx.axvline(0.5, color=GREY, ls="--", lw=1.5)
-    bx.set(xlim=(-0.03, 1.03), ylim=(1.5, -0.5), xlabel="Wahrscheinlichkeit für NOK", ylabel="Label", xticks=[0, 0.25, 0.5, 0.75, 1])
+    bx.set(xlim=(-0.03, 1.03), ylim=(1.5, -0.5), xlabel="Wahrscheinlichkeit für NOK", ylabel="Annotation", xticks=[0, 0.25, 0.5, 0.75, 1])
     bx.set_xticklabels(["0", "0,25", "0,5", "0,75", "1"])
     bx.set_yticks(range(2), CLASS_NAMES)
     bx.set_title("133 Testteile", color=NAVY)
@@ -343,25 +343,25 @@ def plot_result(y, p):
     plt.show()
 
 
-def show_verdicts(images, y, p, per_class=6, seed=5):
-    """Random test parts of both classes with the verdict of the model."""
-    rng, verdict = np.random.default_rng(seed), _verdict(p)
+def show_predictions(images, y, p, per_class=6, seed=5):
+    """Random test parts of both classes with the prediction of the model."""
+    rng, predicted = np.random.default_rng(seed), _predicted(p)
     fig, axes = plt.subplots(2, per_class, figsize=(11, 4.4))
     for c in range(2):
         for ax, i in zip(axes[c], rng.choice(np.where(y == c)[0], per_class, replace=False)):
-            color = GREEN if verdict[i] == y[i] else RED
-            _grey(ax, images[i], f"{CLASS_NAMES[verdict[i]]} ({_sure(p[i])})", color)
+            color = GREEN if predicted[i] == y[i] else RED
+            _grey(ax, images[i], f"{CLASS_NAMES[predicted[i]]} ({_sure(p[i])})", color)
             _frame(ax, color)
-        axes[c, 0].text(-0.12, 0.5, f"Label {CLASS_NAMES[c]}", transform=axes[c, 0].transAxes, rotation=90, ha="right", va="center",
+        axes[c, 0].text(-0.12, 0.5, f"Annotation {CLASS_NAMES[c]}", transform=axes[c, 0].transAxes, rotation=90, ha="right", va="center",
                         fontweight="bold", fontsize=13, color=NAVY)
     plt.subplots_adjust(0.04, 0.01, 0.995, 0.92, 0.08, 0.2)
     _show_photo(fig)
 
 
 def show_wrong(paths, y, p, limit=8):
-    """All test parts where the verdict differs from the label, surest verdicts first."""
-    verdict = _verdict(p)
-    wrong = np.where(verdict != y)[0]
+    """All test parts where the prediction differs from the label, surest predictions first."""
+    predicted = _predicted(p)
+    wrong = np.where(predicted != y)[0]
     wrong = wrong[np.argsort(-np.abs(p[wrong] - 0.5))][:limit]
     cols = max(len(wrong), 4)
     fig, axes = plt.subplots(1, cols, figsize=(min(11, 2.4 * cols), min(11, 2.4 * cols) / cols + 0.9))
@@ -369,7 +369,7 @@ def show_wrong(paths, y, p, limit=8):
         ax.axis("off")
     for ax, i in zip(axes, wrong):
         part = paths[i].split("/")[-1].split(".")[0]
-        _grey(ax, load_photo(paths[i], 256), f"Teil {part}\nLabel {CLASS_NAMES[y[i]]}\nModell {CLASS_NAMES[verdict[i]]} ({_sure(p[i])})", RED, 11)
+        _grey(ax, load_photo(paths[i], 256), f"Teil {part}\nAnnotation {CLASS_NAMES[y[i]]}\nModell {CLASS_NAMES[predicted[i]]} ({_sure(p[i])})", RED, 11)
     plt.tight_layout()
     _show_photo(fig)
 
@@ -381,26 +381,26 @@ def load_parts(parts, size=128):
 
 
 def show_label_check(parts, first, new, p):
-    """Parts with the label before and after the correction and the verdict of the model."""
+    """Parts with the label before and after the correction and the prediction of the model."""
     table = load_labels().set_index("part")
     fig, axes = plt.subplots(1, len(parts), figsize=(2.6 * len(parts), 3.5))
     for ax, part, before, after, prob in zip(axes, parts, first, new, p):
-        verdict = CLASS_NAMES[_verdict(prob)]
-        color = GOLD_INK if max(prob, 1 - prob) < 0.8 else GREEN if verdict == after else RED
+        predicted = CLASS_NAMES[_predicted(prob)]
+        color = GOLD_INK if max(prob, 1 - prob) < 0.8 else GREEN if predicted == after else RED
         _grey(ax, load_photo(table.loc[part, "image"], 256),
-              f"Teil {part}\nLabel erst {before}, jetzt {after}\nModell {verdict} ({_sure(prob)})", color, 11)
+              f"Teil {part}\nAnnotation {before}\nkorrigiert {after}\nModell {predicted} ({_sure(prob)})", color, 11)
     plt.tight_layout()
     _show_photo(fig)
 
 
 def show_unlabeled(parts, images, p, limit=0.9):
-    """Parts without label: verdict, or manual check if the model is not sure."""
+    """Parts without label: prediction, or manual check if the model is not sure."""
     fig, axes = plt.subplots(2, 7, figsize=(11, 4.1))
     for ax in axes.flat:
         ax.axis("off")
     for ax, part, image, prob in zip(axes.flat, parts, images, p):
         sure = round(max(prob, 1 - prob), 2) >= limit
-        c = int(_verdict(prob))
+        c = int(_predicted(prob))
         _grey(ax, image, f"Teil {part}\n{CLASS_NAMES[c] if sure else 'prüfen'} ({_sure(prob)})", CLASS_COLORS[c] if sure else GOLD_INK, 11)
     plt.subplots_adjust(0.005, 0.01, 0.995, 0.88, 0.06, 0.36)
     _show_photo(fig)
@@ -426,13 +426,13 @@ def plot_light(values):
 
 def show_cams(images, cams, y, p):
     """Test parts (top) and their heat maps (bottom)."""
-    verdict = _verdict(p)
+    predicted = _predicted(p)
     n = len(images)
     fig, axes = plt.subplots(2, n, figsize=(11, 22 / n + 0.7))
     for k in range(n):
-        color = GREEN if verdict[k] == y[k] else RED
-        _grey(axes[0, k], images[k], f"Label {CLASS_NAMES[y[k]]}", NAVY)
-        _heat(axes[1, k], images[k], cams[k], f"Modell {CLASS_NAMES[verdict[k]]}", color)
+        color = GREEN if predicted[k] == y[k] else RED
+        _grey(axes[0, k], images[k], f"Annotation {CLASS_NAMES[y[k]]}", NAVY)
+        _heat(axes[1, k], images[k], cams[k], f"Modell {CLASS_NAMES[predicted[k]]}", color)
     plt.subplots_adjust(0.005, 0.01, 0.995, 0.93, 0.06, 0.16)
     _show_photo(fig)
 
@@ -483,7 +483,7 @@ def occlusion(model, image, patch=24, stride=8):
         heat[r:r + patch, k:k + patch] += drop
         hits[r:r + patch, k:k + patch] += 1
     return {"heat": scale_map(np.clip(heat / np.maximum(hits, 1), 0, None)), "places": places, "covered": covered,
-            "confidence": q, "base": base, "verdict": c, "patch": patch}
+            "confidence": q, "base": base, "predicted": c, "patch": patch}
 
 
 def animate_occlusion(model, image, stride=16, patch=24):
@@ -500,7 +500,7 @@ def animate_occlusion(model, image, stride=16, patch=24):
     bar = axes[2].bar([0], [result["base"] * 100], color=NAVY, width=0.6)[0]
     label = axes[2].text(0, 50, "", ha="center", va="center", color="white", fontweight="bold", fontsize=13)
     axes[2].set(ylim=(0, 100), xlim=(-0.6, 0.6), xticks=[], yticks=[0, 50, 100])
-    axes[2].set_title(f"Sicherheit {CLASS_NAMES[result['verdict']]} (%)", color=NAVY)
+    axes[2].set_title(f"Sicherheit {CLASS_NAMES[result['predicted']]} (%)", color=NAVY)
     plt.tight_layout()
     heat, hits = np.zeros((size, size)), np.zeros((size, size))
 
@@ -527,7 +527,7 @@ def show_occlusion(models, image):
     _grey(axes[0], image, "Testteil")
     for ax, (title, model) in zip(axes[1:], models.items()):
         result = occlusion(model, image)
-        _heat(ax, image, result["heat"], f"{title}\n{CLASS_NAMES[result['verdict']]} ({percent(result['base'], 0)})")
+        _heat(ax, image, result["heat"], f"{title}\n{CLASS_NAMES[result['predicted']]} ({percent(result['base'], 0)})")
     plt.tight_layout()
     _show_photo(fig)
 
@@ -542,7 +542,7 @@ def show_row(images, titles, colors=None, width=11):
 
 
 def plot_accuracies(values, colors=None):
-    """Horizontal bars: {name: share of correct verdicts}."""
+    """Horizontal bars: {name: share of correct predictions}."""
     colors = colors or [GREY, GOLD_INK, NAVY]
     fig, ax = plt.subplots(figsize=(8, 0.62 * len(values) + 0.9))
     bars = ax.barh(list(values), [100 * v for v in values.values()], color=colors[:len(values)], height=0.62)
@@ -555,13 +555,13 @@ def plot_accuracies(values, colors=None):
 
 
 def show_swap(groups, per_group=5):
-    """Mixed images with the verdict of the model: {title: (images, true class of the seam, p)}."""
+    """Mixed images with the prediction of the model: {title: (images, true class of the seam, p)}."""
     fig, axes = plt.subplots(len(groups), per_group, figsize=(11, 2.5 * len(groups) + 0.3))
     for row, (title, (images, c, p)) in zip(axes, groups.items()):
         for ax, k in zip(row, np.argsort(p)[np.linspace(0, len(images) - 1, per_group).astype(int)]):
-            verdict = int(_verdict(p[k]))
-            color = GREEN if verdict == c else RED
-            _grey(ax, images[k], f"Modell {CLASS_NAMES[verdict]}", color)
+            predicted = int(_predicted(p[k]))
+            color = GREEN if predicted == c else RED
+            _grey(ax, images[k], f"Modell {CLASS_NAMES[predicted]}", color)
         row[0].text(-0.08, 0.5, title, transform=row[0].transAxes, rotation=90, ha="right", va="center", fontweight="bold", color=NAVY)
     plt.subplots_adjust(0.06, 0.01, 0.995, 0.93, 0.06, 0.18)
     _show_photo(fig)

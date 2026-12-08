@@ -9,9 +9,9 @@ Datensatz: 754 Prüfbilder von Schweißnähten mit der Annotation OK oder NOK.
 |---|---|---|---|
 | 00 | [`00_Datensatz_Schweissnaehte.ipynb`](00_Datensatz_Schweissnaehte.ipynb) | Steckbrief, Klassenverteilung, Mittelwertbilder, Grenzmuster, Aufteilung, Störungen | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/00_Datensatz_Schweissnaehte.ipynb) |
 | 01 | [`01_Merkmale_und_klassisches_ML.ipynb`](01_Merkmale_und_klassisches_ML.ipynb) | Handmerkmale, HOG, Standardisierung, SVM, Entscheidungsbaum, Überanpassung, Konfusionsmatrix, Modellvergleich | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/01_Merkmale_und_klassisches_ML.ipynb) |
-| 02 | [`02_Neuronale_Netze_Grundlagen.ipynb`](02_Neuronale_Netze_Grundlagen.ipynb) | Neuron, Perzeptron, Gradientenabstieg, Backpropagation, Tensoren, Autograd, MLP | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/02_Neuronale_Netze_Grundlagen.ipynb) |
+| 02 | [`02_Neuronale_Netze_Grundlagen.ipynb`](02_Neuronale_Netze_Grundlagen.ipynb) | Neuron, Perzeptron, Gradientenabstieg, Backpropagation, Tensoren, MLP | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/02_Neuronale_Netze_Grundlagen.ipynb) |
 | 03 | [`03_CNN_eigene_Architektur.ipynb`](03_CNN_eigene_Architektur.ipynb) | Faltungsschicht, Pooling, rezeptives Feld, TinyNet, Merkmalskarten, Augmentierung | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/03_CNN_eigene_Architektur.ipynb) |
-| 04 | [`04_ResNet_und_Transfer_Learning.ipynb`](04_ResNet_und_Transfer_Learning.ipynb) | Residualverbindung, ResNet-18, **das Prüfmodell**, Grad-CAM, Abdecktest, Abkürzungslernen | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/04_ResNet_und_Transfer_Learning.ipynb) |
+| 04 | [`04_ResNet_und_Transfer_Learning.ipynb`](04_ResNet_und_Transfer_Learning.ipynb) | Residualverbindung, ResNet-18, Prüfmodell, Grad-CAM, Abdecktest, Abkürzungslernen | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/04_ResNet_und_Transfer_Learning.ipynb) |
 | 05 | [`05_Validierung_Detektion_Deployment.ipynb`](05_Validierung_Detektion_Deployment.ipynb) | Schlupf, Pseudoausschuss, Recall, Precision, Schwellwert nach Kosten, Detektion mit NMS, ONNX, Drift | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/05_Validierung_Detektion_Deployment.ipynb) |
 
 ## Take-Home Assignments
@@ -21,15 +21,15 @@ Grundlagen der Bildverarbeitung zum Selbststudium nach der Schulung.
 | Nr. | Notebook | Inhalt | Öffnen |
 |---|---|---|---|
 | 1 | [`Take-Home_1_Was_ist_ein_Bild.ipynb`](Take-Home_1_Was_ist_ein_Bild.ipynb) | Pixel, Graustufen, RGB, Bit-Tiefe, Auflösung, Histogramm, Punktoperationen, Schwellwert | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/Take-Home_1_Was_ist_ein_Bild.ipynb) |
-| 2 | [`Take-Home_2_Bildoperationen_Filter.ipynb`](Take-Home_2_Bildoperationen_Filter.ipynb) | Filterkern, Korrelation, Faltung, Kanten, gestörte Bilder retten, Vorlagensuche, Morphologie | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/Take-Home_2_Bildoperationen_Filter.ipynb) |
+| 2 | [`Take-Home_2_Bildoperationen_Filter.ipynb`](Take-Home_2_Bildoperationen_Filter.ipynb) | Filterkern, Korrelation, Faltung, Kanten, Korrektur gestörter Bilder, Vorlagensuche, Morphologie | [Colab](https://colab.research.google.com/github/tensoryze/ecpe-ki-schulung/blob/main/Take-Home_2_Bildoperationen_Filter.ipynb) |
 
 ## Weg A: Google Colab, ohne Installation
 
 1. In der Tabelle auf *Colab* klicken und mit einem Google-Konto anmelden.
-2. *Laufzeit > Alle ausführen*; den Hinweis auf die fremde Quelle mit *Trotzdem ausführen* bestätigen.
+2. *Laufzeit > Alle ausführen* wählen und den Hinweis auf die fremde Quelle mit *Trotzdem ausführen* bestätigen.
 
-Bilder und Hilfsfunktionen holt das Notebook selbst. Alle Notebooks sind bereits ausgeführt, die Ergebnisse sind ohne Start sichtbar.
-Die Notebooks 02 bis 05 fordern eine GPU an; ohne GPU rechnen sie länger.
+Bilder und Hilfsfunktionen werden automatisch heruntergeladen. Alle Notebooks wurden bereits ausgeführt, sodass die Ergebnisse auch ohne Start sichtbar sind.
+Die Notebooks 02 bis 05 fordern eine GPU an. Ohne GPU dauert die Berechnung länger.
 
 ## Weg B: eigener Rechner
 
@@ -52,7 +52,7 @@ jupyter lab
 ## Daten
 
 `schweissnaht.zip` enthält 768 Bilder (1.296 x 966 Pixel, Graustufen, WebP) und `labels.csv` mit relativem Bildpfad, Klasse und Menge:
-505 Bilder Training, 116 Validierung, 133 Test, 14 ohne Label. Beschreibung: Notebook 00.
+505 Bilder Training, 116 Validierung, 133 Test, 14 ohne Annotation. Beschreibung: Notebook 00.
 
 ## Ergebnisse
 

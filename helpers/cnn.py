@@ -159,13 +159,13 @@ def animate_receptive_field(photo):
 # ---------------------------------------------------------------- section 6: training
 
 class TrainingLog:
-    """Records the loss of every step, the validation score of every epoch and the verdicts for 24 fixed images."""
+    """Records the loss of every step, the validation score of every epoch and the predictions for 24 fixed images."""
 
     def __init__(self, model, images, y):
         self.model, self.losses, self.scores, self.snapshots = model, [], [], []
         pick = np.random.default_rng(5).choice(len(images), 24, replace=False)
         self.images, self.y = images[pick], y[pick]
-        self.base = 100 * np.mean(y)                       # verdict "always NOK"
+        self.base = 100 * np.mean(y)                       # prediction "always NOK"
 
     def batch(self, loss):
         self.losses.append(loss.item())
@@ -208,7 +208,7 @@ def plot_training(log):
 
 
 def animate_training(log):
-    """Verdicts for 24 validation images while the network learns: green = correct, red = wrong."""
+    """Predictions for 24 validation images while the network learns: green = correct, red = wrong."""
     fig, axes = plt.subplots(3, 8, figsize=(10.4, 5.2))
     titles = []
     for ax, image in zip(axes.flat, log.images):
@@ -223,21 +223,21 @@ def animate_training(log):
 
     def update(frame):
         step, p = log.snapshots[frame]
-        verdict = p.argmax(axis=1)
-        for ax, title, v, share, label in zip(axes.flat, titles, verdict, p.max(axis=1), log.y):
+        predicted = p.argmax(axis=1)
+        for ax, title, v, share, label in zip(axes.flat, titles, predicted, p.max(axis=1), log.y):
             color = GREEN if v == label else RED
             title.set_text(f"{CLASS_NAMES[v]} {percent(share, 0)}")
             title.set_color(color)
             ax.spines[:].set_color(color)
-        head.set_text(f"Batch {step}: {int(np.sum(verdict == log.y))} von {len(verdict)} richtig")
+        head.set_text(f"Batch {step}: {int(np.sum(predicted == log.y))} von {len(predicted)} richtig")
 
     show_gif(fig, update, frames=len(log.snapshots), interval=500, dpi=80, colors=96)
 
 
-# ---------------------------------------------------------------- section 7: verdicts
+# ---------------------------------------------------------------- section 7: predictions
 
 def plot_confusion(cm):
-    """Confusion matrix: rows = label, columns = verdict."""
+    """Confusion matrix: rows = label, columns = prediction."""
     notes = [["richtig\nfreigegeben", "Pseudo-\nausschuss"], ["Schlupf", "richtig\naussortiert"]]
     fills = [["#E3F1E9", "#FBEBD3"], ["#F6DAD6", "#E3F1E9"]]
     inks = [[GREEN, GOLD_INK], [RED, GREEN]]
@@ -246,7 +246,7 @@ def plot_confusion(cm):
         ax.add_patch(plt.Rectangle((j - 0.48, i - 0.48), 0.96, 0.96, color=fills[i][j]))
         ax.text(j, i - 0.12, v, ha="center", va="center", fontsize=24, fontweight="bold", color=inks[i][j])
         ax.text(j, i + 0.25, notes[i][j], ha="center", va="center", fontsize=12, color="#333333")
-    ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5), xlabel="Urteil des Netzes", ylabel="Label", aspect="equal")
+    ax.set(xlim=(-0.5, 1.5), ylim=(1.5, -0.5), xlabel="Vorhersage des Netzes", ylabel="Annotation", aspect="equal")
     ax.set_xticks(range(2), CLASS_NAMES)
     ax.set_yticks(range(2), CLASS_NAMES)
     ax.spines[:].set_visible(False)
@@ -257,9 +257,9 @@ def plot_confusion(cm):
 
 
 def show_errors(images, y, probs, most=8):
-    """Wrong verdicts, the most confident ones first."""
-    verdict, sure = probs.argmax(axis=1), probs.max(axis=1)
-    wrong = np.where(verdict != y)[0]
+    """Wrong predictions, the most confident ones first."""
+    predicted, sure = probs.argmax(axis=1), probs.max(axis=1)
+    wrong = np.where(predicted != y)[0]
     wrong = wrong[np.argsort(-sure[wrong])][:most]
     cols = max(4, min(len(wrong), 5)) if len(wrong) <= 5 else 4
     rows = max(1, math.ceil(len(wrong) / cols))
@@ -267,19 +267,19 @@ def show_errors(images, y, probs, most=8):
     for ax in axes.flat:
         ax.axis("off")
     for ax, i in zip(axes.flat, wrong):
-        _grey(ax, images[i], f"Label {CLASS_NAMES[y[i]]}\nNetz {CLASS_NAMES[verdict[i]]}, {percent(sure[i], 0)}", RED, 11)
+        _grey(ax, images[i], f"Annotation {CLASS_NAMES[y[i]]}\nNetz {CLASS_NAMES[predicted[i]]}, {percent(sure[i], 0)}", RED, 11)
     plt.tight_layout()
     plt.show()
 
 
 def plot_review(y, probs, limit):
     """Parts below the confidence limit go to manual inspection."""
-    verdict, p = probs.argmax(axis=1), probs[:, 1]
-    sure, right = probs.max(axis=1) >= limit, verdict == y
+    predicted, p = probs.argmax(axis=1), probs[:, 1]
+    sure, right = probs.max(axis=1) >= limit, predicted == y
     height = np.random.default_rng(1).uniform(-0.5, 0.5, len(y))
     fig, ax = plt.subplots(figsize=(10, 3.2))
     ax.axvspan(1 - limit, limit, color="#F4F0DA", lw=0)
-    for mask, color, mark, name in ((right, GREEN, "o", "Urteil richtig"), (~right, RED, "X", "Urteil falsch")):
+    for mask, color, mark, name in ((right, GREEN, "o", "Vorhersage richtig"), (~right, RED, "X", "Vorhersage falsch")):
         ax.scatter(p[mask], height[mask], color=color, marker=mark, s=34 if mark == "o" else 90, alpha=0.65 if mark == "o" else 1,
                    edgecolor="white", linewidth=0.5, label=name, zorder=3 if mark == "o" else 4)
     ax.text(0.5, 0.82, "Nachprüfung", ha="center", va="center", color=GOLD_INK, fontweight="bold")
@@ -388,7 +388,7 @@ SHIFTS, ANGLES, LIGHTS = range(0, 41, 5), range(-60, 61, 15), [0.3, 0.5, 0.7, 0.
 
 
 def plot_robustness(models, images, y):
-    """Share of correct verdicts for shifted, rotated, darker and brighter images: {name: model}."""
+    """Share of correct predictions for shifted, rotated, darker and brighter images: {name: model}."""
     tests = [("Verschiebung", "Pixel nach rechts", SHIFTS, shift, 1), ("Drehung", "Grad", ANGLES, rotate, 1),
              ("Licht", "% der normalen Helligkeit", LIGHTS, change_light, 100)]
     colors = CURVE_COLORS[-len(models):] if "MLP" not in models else CURVE_COLORS

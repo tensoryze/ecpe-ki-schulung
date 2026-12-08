@@ -402,7 +402,7 @@ def animate_nms(scene, boxes, scores, limit=0.3):
 
 
 def compare_boxes(boxes, kinds, true_boxes, true_kinds):
-    """For every detection: 'right', 'wrong verdict' or 'false alarm'; plus the number of seams without a detection."""
+    """For every detection: 'right', 'wrong prediction' or 'false alarm'; plus the number of seams without a detection."""
     free, results = list(range(len(true_boxes))), []
     for box, kind in zip(boxes, kinds):
         match = next((k for k in free if iou(box, true_boxes[k]) >= 0.5), None)
@@ -410,14 +410,14 @@ def compare_boxes(boxes, kinds, true_boxes, true_kinds):
             results.append("false alarm")
         else:
             free.remove(match)
-            results.append("right" if true_kinds[match] == kind else "wrong verdict")
+            results.append("right" if true_kinds[match] == kind else "wrong prediction")
     return results, len(free)
 
 
 def evaluate(detect, seams, classes, scenes=100, seed=7):
     """Apply the detector to many scenes and count the results."""
     rng = np.random.default_rng(seed)
-    count = {"seams": 0, "right": 0, "wrong verdict": 0, "missed": 0, "false alarm": 0}
+    count = {"seams": 0, "right": 0, "wrong prediction": 0, "missed": 0, "false alarm": 0}
     examples = []
     for _ in range(scenes):
         scene, true_boxes, true_kinds = make_scene(seams, classes, rng)
@@ -432,7 +432,7 @@ def evaluate(detect, seams, classes, scenes=100, seed=7):
 
 
 def show_detections(examples, count=6):
-    """Four scenes without and two with a wrong verdict; wrong ones carry a gold frame."""
+    """Four scenes without and two with a wrong prediction; wrong ones carry a gold frame."""
     perfect = [e for e in examples if set(e[3]) == {"right"}]
     faulty = [e for e in examples if set(e[3]) != {"right"}]
     examples = (perfect[:count - 2] + faulty[:2] + perfect[count - 2:])[:count]
@@ -478,7 +478,7 @@ def line_images(images, day, count=40):
 
 
 def animate_drift(images, contrast, lower, upper, accuracy):
-    """Photo of the day, control chart of the contrast and (for illustration only) the share of correct verdicts."""
+    """Photo of the day, control chart of the contrast and (for illustration only) the share of correct predictions."""
     days = np.arange(1, len(contrast) + 1)
     values = np.array(contrast)
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(11, 3.7), gridspec_kw={"width_ratios": [0.75, 1.4, 1.15]})
@@ -490,7 +490,7 @@ def animate_drift(images, contrast, lower, upper, accuracy):
     inside, = b.plot([], [], "o", color=NAVY, ms=6)
     outside, = b.plot([], [], "o", color=RED, ms=7)
     curve, = c.plot([], [], "o-", color=GREY, ms=5)
-    c.set(xlim=(0, days[-1] + 1), ylim=(40, 102), xlabel="Tag", ylabel="Trefferquote (%)", title="Urteile des Modells")
+    c.set(xlim=(0, days[-1] + 1), ylim=(40, 102), xlabel="Tag", ylabel="Trefferquote (%)", title="Vorhersagen des Modells")
     c.title.set_color(NAVY)
     c.grid(alpha=0.3)
     plt.tight_layout()
