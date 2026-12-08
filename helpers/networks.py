@@ -353,35 +353,6 @@ def plot_learning_curve(log):
     plt.show()
 
 
-def quick_training(inputs, targets, val_inputs, val_targets, batch_size=32, epochs=20):
-    """Train the network of this notebook from scratch; validation accuracy after every epoch."""
-    torch.manual_seed(42)
-    model = nn.Sequential(nn.Flatten(), nn.Linear(1024, 64), nn.ReLU(), nn.Linear(64, 32), nn.ReLU(), nn.Linear(32, 2)).to(inputs.device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-    curve = []
-    for _ in range(epochs):
-        for part in torch.randperm(len(inputs)).split(batch_size):
-            loss = nn.functional.cross_entropy(model(inputs[part]), targets[part])
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-        with torch.no_grad():
-            curve.append((model(val_inputs).argmax(dim=1) == val_targets).float().mean().item())
-    return curve
-
-
-def plot_curves(curves):
-    """Validation accuracy of several trainings."""
-    fig, ax = plt.subplots(figsize=(9.6, 3.9))
-    for (name, curve), color in zip(curves.items(), [NAVY, GOLD_INK, GREY]):
-        ax.plot(np.arange(1, len(curve) + 1), 100 * np.array(curve), "o-", color=color, lw=2.2, ms=4, label=name)
-    ax.set(xlabel="Epoche", ylabel="Trefferquote Validierung (%)", ylim=(34, 101.5), xticks=range(0, 21, 5))
-    ax.grid(alpha=0.25)
-    ax.legend(loc="lower right")
-    plt.tight_layout()
-    plt.show()
-
-
 def animate_weights(log, count=10):
     """Change of the weights of some neurons of the first layer since the start, as images."""
     start = log.snapshots[0][1]
