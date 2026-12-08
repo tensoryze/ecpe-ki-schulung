@@ -11,13 +11,12 @@ import torch.nn.functional as F
 from IPython.display import display
 from PIL import Image
 
-from .data import CLASS_NAMES, load_labels, load_photo
+from .data import CLASS_NAMES
 from .display import show_gif
-from .style import CLASS_COLORS, DPI, GOLD_INK, GREEN, GREY, NAVY, RED, german, percent
+from .style import DPI, GOLD_INK, GREEN, GREY, NAVY, RED, german, percent
 
 IMAGENET_MEAN, IMAGENET_STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
 SQUARE = (slice(4, 20), slice(4, 20))              # marker in the top left corner
-SEAM = (slice(14, 122), slice(20, 108))            # area of the seam in a 128 x 128 image
 
 
 # ---------------------------------------------------------------- data and layers
@@ -224,7 +223,7 @@ def plot_stages(network, image, picture):
         x = layer(x)
         a = x[0].detach().cpu()
         best = a[:, 1:-1, 1:-1].std((1, 2)).argsort(descending=True)[:2]
-        maps.append((f"{name}: {a.shape[0]} Karten\n{a.shape[1]} × {a.shape[2]} Pixel", a[best].numpy()))
+        maps.append((f"{name}: {a.shape[0]} Feature Maps\n{a.shape[1]} × {a.shape[2]} Pixel", a[best].numpy()))
     fig, axes = plt.subplots(2, 5, figsize=(11, 4.9))
     _grey(axes[0, 0], picture, "Eingang\n128 × 128 Pixel", size=12)
     axes[1, 0].axis("off")
@@ -273,19 +272,41 @@ def balanced(labels, n, seed):
     return torch.tensor(np.concatenate([rng.choice(np.where(y == c)[0], n // 2, replace=False) for c in range(2)]), device=labels.device)
 
 
-def few_images(images, features, labels, test_images, test_features, test_labels, sizes=(10, 20, 50, 100, 400), repeats=5):
-    """Accuracy of both networks for several numbers of training images: {name: array sizes x repeats}."""
-    images, test_images = F.avg_pool2d(images, 2), F.avg_pool2d(test_images, 2)
-    result = {"ResNet-18, vortrainiert": [], "eigenes CNN, von Grund auf": []}
+def _fine_tune(images, labels, seed, steps=40):
+    """Pretrained ResNet-18 with a new head; all weights are trained, batch norm keeps its ImageNet values."""
+    from torchvision.models import resnet18
+    network = resnet18(weights="IMAGENET1K_V1", progress=False)
+    network.fc = nn.Linear(512, 2)
+    model = nn.Sequential(ImageNetInput(), network).to(images.device).eval()
+    *stages, head = network.children()
+    optimizer = torch.optim.AdamW([{"params": nn.Sequential(*stages).parameters()}, {"params": head.parameters()}])
+    schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, [1e-4, 1e-3], total_steps=steps)
+    rng = np.random.default_rng(seed)
+    for _ in range(steps):
+        batch = torch.tensor(rng.choice(len(images), 32), device=images.device)
+        loss = F.cross_entropy(model(images[batch]), labels[batch])
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        schedule.step()
+    return model
+
+
+def few_images(images, features, labels, test_images, test_features, test_labels, sizes=(10, 20, 50, 100, 400), repeats=3):
+    """Accuracy of three methods for several numbers of training images: {name: array sizes x repeats}."""
+    half, test_half = F.avg_pool2d(images, 2), F.avg_pool2d(test_images, 2)
+    result = {"Feature Extraction": [], "Fine-Tuning": [], "eigenes CNN": []}
     for n in sizes:
         rows = {name: [] for name in result}
         for seed in range(repeats):
             pick = balanced(labels, n, seed)
             torch.manual_seed(42 + seed)
             head = _fit(nn.Linear(512, 2).to(labels.device), features[pick], labels[pick], 2e-3, 100, 1)
-            rows["ResNet-18, vortrainiert"].append(accuracy(head, test_features, test_labels))
-            own = _fit(SmallCNN().to(labels.device), images[pick], labels[pick], 2e-3, 70, 1)
-            rows["eigenes CNN, von Grund auf"].append(accuracy(own, test_images, test_labels))
+            rows["Feature Extraction"].append(accuracy(head, test_features, test_labels))
+            tuned = _fine_tune(images[pick], labels[pick], 1)
+            rows["Fine-Tuning"].append(accuracy(tuned, test_images, test_labels))
+            own = _fit(SmallCNN().to(labels.device), half[pick], labels[pick], 2e-3, 70, 1)
+            rows["eigenes CNN"].append(accuracy(own, test_half, test_labels))
         for name in result:
             result[name].append(rows[name])
     return {name: np.array(v) for name, v in result.items()}, list(sizes)
@@ -294,7 +315,7 @@ def few_images(images, features, labels, test_images, test_features, test_labels
 def plot_few_images(result, sizes, baseline):
     """Accuracy over the number of training images: mean and range."""
     fig, ax = plt.subplots(figsize=(9, 4.2))
-    for (name, v), color, shift in zip(result.items(), [NAVY, GOLD_INK], [0.97, 1.03]):
+    for (name, v), color, shift in zip(result.items(), [NAVY, GOLD_INK, GREY], [0.95, 1, 1.05]):
         x, v = np.array(sizes) * shift, v * 100
         ax.vlines(x, v.min(1), v.max(1), color=color, lw=9, alpha=0.22)
         ax.plot(x, v.mean(1), "o-", color=color, lw=2.5, label=name)
@@ -358,54 +379,6 @@ def show_predictions(images, y, p, per_class=6, seed=5):
     _show_photo(fig)
 
 
-def show_wrong(paths, y, p, limit=8):
-    """All test parts where the prediction differs from the label, surest predictions first."""
-    predicted = _predicted(p)
-    wrong = np.where(predicted != y)[0]
-    wrong = wrong[np.argsort(-np.abs(p[wrong] - 0.5))][:limit]
-    cols = max(len(wrong), 4)
-    fig, axes = plt.subplots(1, cols, figsize=(min(11, 2.4 * cols), min(11, 2.4 * cols) / cols + 0.9))
-    for ax in axes:
-        ax.axis("off")
-    for ax, i in zip(axes, wrong):
-        part = paths[i].split("/")[-1].split(".")[0]
-        _grey(ax, load_photo(paths[i], 256), f"Teil {part}\nAnnotation {CLASS_NAMES[y[i]]}\nModell {CLASS_NAMES[predicted[i]]} ({_sure(p[i])})", RED, 11)
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-def load_parts(parts, size=128):
-    """Images of the given part numbers as a tensor."""
-    table = load_labels().set_index("part")
-    return to_tensor([load_photo(table.loc[part, "image"], size) for part in parts])
-
-
-def show_label_check(parts, first, new, p):
-    """Parts with the label before and after the correction and the prediction of the model."""
-    table = load_labels().set_index("part")
-    fig, axes = plt.subplots(1, len(parts), figsize=(2.6 * len(parts), 3.5))
-    for ax, part, before, after, prob in zip(axes, parts, first, new, p):
-        predicted = CLASS_NAMES[_predicted(prob)]
-        color = GOLD_INK if max(prob, 1 - prob) < 0.8 else GREEN if predicted == after else RED
-        _grey(ax, load_photo(table.loc[part, "image"], 256),
-              f"Teil {part}\nAnnotation {before}\nkorrigiert {after}\nModell {predicted} ({_sure(prob)})", color, 11)
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-def show_unlabeled(parts, images, p, limit=0.9):
-    """Parts without label: prediction, or manual check if the model is not sure."""
-    fig, axes = plt.subplots(2, 7, figsize=(11, 4.1))
-    for ax in axes.flat:
-        ax.axis("off")
-    for ax, part, image, prob in zip(axes.flat, parts, images, p):
-        sure = round(max(prob, 1 - prob), 2) >= limit
-        c = int(_predicted(prob))
-        _grey(ax, image, f"Teil {part}\n{CLASS_NAMES[c] if sure else 'prüfen'} ({_sure(prob)})", CLASS_COLORS[c] if sure else GOLD_INK, 11)
-    plt.subplots_adjust(0.005, 0.01, 0.995, 0.88, 0.06, 0.36)
-    _show_photo(fig)
-
-
 def plot_light(values):
     """Accuracy with normal and with half the light: {name: (normal, dark)}."""
     fig, ax = plt.subplots(figsize=(8, 3.4))
@@ -443,125 +416,29 @@ def scale_map(heat):
     return heat / (heat.max() + 1e-8)
 
 
+def last_maps(model, image):
+    """The 512 feature maps of the last stage of ResNet-18."""
+    *before, network = model.eval()
+    for layer in [*before, *list(network.children())[:-2]]:
+        image = layer(image)
+    return image
+
+
+def compare_cams(images, cams):
+    """Images (top) and the heat maps of several models: {name: list of heat maps}."""
+    fig, axes = plt.subplots(1 + len(cams), len(images), figsize=(8.6, 1.82 * (1 + len(cams))))
+    for k, image in enumerate(images):
+        _grey(axes[0, k], image)
+        for row, heats in zip(axes[1:], cams.values()):
+            _heat(row[k], image, heats[k])
+    for ax, name in zip(axes[:, 0], ["Testteil", *cams]):
+        ax.text(-0.1, 0.5, name, transform=ax.transAxes, ha="right", va="center", fontweight="bold", fontsize=13, color=NAVY)
+    plt.subplots_adjust(0.17, 0.01, 0.995, 0.99, 0.04, 0.04)
+    _show_photo(fig)
+
+
 def add_square(images):
     """White square in the top left corner of every image."""
     images = images.clone()
     images[:, :, SQUARE[0], SQUARE[1]] = 1
     return images
-
-
-def cover_seam(images):
-    """Black rectangle over the seam: only fixture and background remain."""
-    images = images.clone()
-    images[:, :, SEAM[0], SEAM[1]] = 0
-    return images
-
-
-def mix(seams, backgrounds):
-    """Seam of one part in front of the background of another, with a soft transition."""
-    size = seams.shape[-1]
-    rows, cols = torch.meshgrid(*[torch.arange(size, device=seams.device) * 128 / size] * 2, indexing="ij")
-    distance = torch.maximum((cols - 64).abs() / 44, (rows - 68).abs() / 54)
-    weight = ((1.15 - distance) / 0.3).clamp(0, 1)
-    return seams * weight + backgrounds * (1 - weight)
-
-
-def occlusion(model, image, patch=24, stride=8):
-    """Drop of the confidence when a black patch covers a place: heat map and the steps in between."""
-    size = image.shape[-1]
-    p = probability(model, image)[0]
-    c = int(p >= 0.5)
-    base = p if c else 1 - p
-    places = [(r, k) for r in range(0, size - patch + 1, stride) for k in range(0, size - patch + 1, stride)]
-    covered = image.repeat(len(places), 1, 1, 1)
-    for n, (r, k) in enumerate(places):
-        covered[n, :, r:r + patch, k:k + patch] = 0
-    q = probability(model, covered)
-    q = q if c else 1 - q
-    heat, hits = np.zeros((size, size)), np.zeros((size, size))
-    for (r, k), drop in zip(places, base - q):
-        heat[r:r + patch, k:k + patch] += drop
-        hits[r:r + patch, k:k + patch] += 1
-    return {"heat": scale_map(np.clip(heat / np.maximum(hits, 1), 0, None)), "places": places, "covered": covered,
-            "confidence": q, "base": base, "predicted": c, "patch": patch}
-
-
-def animate_occlusion(model, image, stride=16, patch=24):
-    """The black patch moves over the image while the confidence is measured."""
-    result = occlusion(model, image, patch, stride)
-    size = image.shape[-1]
-    fig, axes = plt.subplots(1, 3, figsize=(10, 3.7), gridspec_kw={"width_ratios": [1, 1, 0.55]})
-    _grey(axes[0], image, "abgedecktes Bild")
-    photo = axes[0].images[0]
-    _grey(axes[1], image, "Abfall der Sicherheit")
-    drops = np.clip(result["base"] - result["confidence"], 0, None)
-    top = max(drops.max(), 1e-6)
-    overlay = axes[1].imshow(np.full((size, size), np.nan), cmap="inferno", alpha=0.6, vmin=0, vmax=top)
-    bar = axes[2].bar([0], [result["base"] * 100], color=NAVY, width=0.6)[0]
-    label = axes[2].text(0, 50, "", ha="center", va="center", color="white", fontweight="bold", fontsize=13)
-    axes[2].set(ylim=(0, 100), xlim=(-0.6, 0.6), xticks=[], yticks=[0, 50, 100])
-    axes[2].set_title(f"Sicherheit {CLASS_NAMES[result['predicted']]} (%)", color=NAVY)
-    plt.tight_layout()
-    heat, hits = np.zeros((size, size)), np.zeros((size, size))
-
-    def update(k):
-        if k == 0:
-            heat[:], hits[:] = 0, 0
-        r, c = result["places"][k]
-        heat[r:r + patch, c:c + patch] += drops[k]
-        hits[r:r + patch, c:c + patch] += 1
-        photo.set_data(result["covered"][k, 0].cpu().numpy())
-        overlay.set_data(np.where(hits > 0, heat / np.maximum(hits, 1), np.nan))
-        value = result["confidence"][k] * 100
-        bar.set_height(value)
-        label.set_text(german(value))
-        label.set_y(value / 2 if value > 12 else value + 5)
-        label.set_color("white" if value > 12 else NAVY)
-
-    show_gif(fig, update, len(result["places"]))
-
-
-def show_occlusion(models, image):
-    """Occlusion maps of several models for the same image: {title: model}."""
-    fig, axes = plt.subplots(1, len(models) + 1, figsize=(3.4 * (len(models) + 1), 3.9))
-    _grey(axes[0], image, "Testteil")
-    for ax, (title, model) in zip(axes[1:], models.items()):
-        result = occlusion(model, image)
-        _heat(ax, image, result["heat"], f"{title}\n{CLASS_NAMES[result['predicted']]} ({percent(result['base'], 0)})")
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-def show_row(images, titles, colors=None, width=11):
-    """A row of images with titles."""
-    fig, axes = plt.subplots(1, len(images), figsize=(width, width / len(images) + 0.5), squeeze=False)
-    for k, ax in enumerate(axes[0]):
-        _grey(ax, images[k], titles[k], colors[k] if colors else NAVY)
-    plt.tight_layout()
-    _show_photo(fig)
-
-
-def plot_accuracies(values, colors=None):
-    """Horizontal bars: {name: share of correct predictions}."""
-    colors = colors or [GREY, GOLD_INK, NAVY]
-    fig, ax = plt.subplots(figsize=(8, 0.62 * len(values) + 0.9))
-    bars = ax.barh(list(values), [100 * v for v in values.values()], color=colors[:len(values)], height=0.62)
-    ax.bar_label(bars, [percent(v, 0) for v in values.values()], padding=5, fontweight="bold")
-    ax.invert_yaxis()
-    ax.set(xlim=(0, 112), xticks=[0, 25, 50, 75, 100], xlabel="Trefferquote Test (%)")
-    ax.tick_params(axis="y", length=0)
-    plt.tight_layout()
-    plt.show()
-
-
-def show_swap(groups, per_group=5):
-    """Mixed images with the prediction of the model: {title: (images, true class of the seam, p)}."""
-    fig, axes = plt.subplots(len(groups), per_group, figsize=(11, 2.5 * len(groups) + 0.3))
-    for row, (title, (images, c, p)) in zip(axes, groups.items()):
-        for ax, k in zip(row, np.argsort(p)[np.linspace(0, len(images) - 1, per_group).astype(int)]):
-            predicted = int(_predicted(p[k]))
-            color = GREEN if predicted == c else RED
-            _grey(ax, images[k], f"Modell {CLASS_NAMES[predicted]}", color)
-        row[0].text(-0.08, 0.5, title, transform=row[0].transAxes, rotation=90, ha="right", va="center", fontweight="bold", color=NAVY)
-    plt.subplots_adjust(0.06, 0.01, 0.995, 0.93, 0.06, 0.18)
-    _show_photo(fig)

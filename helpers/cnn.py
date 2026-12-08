@@ -49,7 +49,7 @@ def _share_correct(model, images, y):
 def layer_table(model):
     """Output size and number of weights after every layer of TinyNet."""
     names = {nn.Conv2d: "Faltung", nn.BatchNorm2d: "Batch-Normalisierung", nn.MaxPool2d: "Max-Pooling",
-             nn.AdaptiveAvgPool2d: "Mittelwert je Karte", nn.Linear: "Ausgang"}
+             nn.AdaptiveAvgPool2d: "Mittelwert je Feature Map", nn.Linear: "Ausgang"}
     model.eval()
     x = torch.zeros(1, 1, 128, 128, device=_device(model))
     rows = [("Prüfbild", "1 × 128 × 128", "")]
