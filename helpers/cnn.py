@@ -1,4 +1,4 @@
-"""Notebook 03: input tensors, training log, image changes and all figures for the convolutional network."""
+"""Notebook 02: input tensors, training log, image changes and all figures for the convolutional network."""
 import math
 
 import matplotlib.pyplot as plt

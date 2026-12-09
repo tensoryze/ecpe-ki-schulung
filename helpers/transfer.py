@@ -1,4 +1,4 @@
-"""Notebook 04: deep networks, transfer learning, explanations of a prediction and all figures."""
+"""Notebook 03: deep networks, transfer learning, explanations of a prediction and all figures."""
 import base64
 import io
 import math

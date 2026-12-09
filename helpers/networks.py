@@ -1,4 +1,4 @@
-"""Notebook 02: example data, training log and all figures for neural networks."""
+"""Take-Home 4: example data, training log and all figures for neural networks."""
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
